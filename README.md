@@ -30,7 +30,7 @@ Informacioni sistem za omladinsku i studentsku zadrugu. Studenti preko mobilne a
 
 | Deo | Korisnici | Tehnologija | Platforme |
 | --- | --- | --- | --- |
-| Mobilna aplikacija | studenti | Flutter | Android |
+| Mobilna aplikacija | studenti, i bez mreže | Flutter, SQLite (drift) | Android |
 | Backoffice | poslodavci, referenti | Flutter | Windows, veb |
 | Javni veb | svi posetioci | KT4 | pregledač |
 | Server | ostali delovi sistema | KT2 | — |
@@ -143,6 +143,25 @@ curl.exe -s -X POST localhost:8080/api/v1/applications/status-changes -H "Author
 
 Student ne sme da prihvata prijave: `403` sa kodom `not-allowed`. Isto važi za povlačenje tuđe prijave (`POST /api/v1/applications/<id>/withdrawal` sa tuđim `id`).
 
+Isti zahtev dvaput sa istim ključem daje isti odgovor i jedan efekat u bazi:
+
+```powershell
+curl.exe -s -X POST localhost:8080/api/v1/applications/app-1/withdrawal -H "Authorization: Bearer $t" -H "Idempotency-Key: demo-1"
+```
+
+Drugi poziv iste komande vraća sačuvan odgovor. Isti ključ uz povlačenje druge prijave (`app-2`) daje `422` sa kodom `idempotency-key-reused`.
+
+### Provera rada bez mreže
+
+Mreža se prekida avionskim režimom ili isključivanjem Wi-Fi-ja na emulatoru, ili zaustavljanjem servera (`docker compose stop server`, a `docker compose start server` ga vraća).
+
+1. **Prekid veze i osvežavanje.** Prijavi se kao `student1`, otvori „Moje prijave”, pa prekini mrežu. Lista i detalj prijave ostaju, a traka na vrhu kaže „Nema veze sa serverom” i vreme poslednjih podataka. Povlačenje nadole ne briše podatke.
+2. **Pokretanje bez mreže.** Ugasi aplikaciju i pokreni je bez mreže: otvara se prijavljen `student1` sa poslednjim podacima.
+3. **Povlačenje bez mreže, tačno jednom.** Bez mreže povuci prijavu na čekanju: odmah je povučena, uz oznaku „Čeka slanje”. Ugasi aplikaciju, vrati mrežu i pokreni je: povlačenje stiže samo, oznaka nestaje, a u backoffice-u je prijava povučena jednom.
+4. **Sukob.** Bez mreže na telefonu povuci prijavu, a u backoffice-u (`referent1`) istu prijavu odbij. Kada se veza vrati, telefon prikazuje odbijenu prijavu i poruku da povlačenje nije primenjeno; backoffice posle osvežavanja prikazuje isto.
+5. **Odjava i drugi korisnik.** Bez mreže povuci prijavu, pa se odjavi: aplikacija kaže da izmena čeka. Prijavi se kao `student2`: nema podataka ni izmena prvog studenta. Ponovo se prijavi kao `student1`: izmena se šalje.
+6. **Plugin.** Na prihvaćenoj prijavi „Dodaj u kalendar” otvara kalendar sa smenom; na platformi bez implementacije dugme kaže da mogućnost nije dostupna.
+
 ### Paketi
 
 | Paket | Sadržaj |
@@ -175,6 +194,103 @@ Tabela i kanban sa svim prijavama, bočni panel sa detaljem, pretraga i filteri 
 * **Tuđa promena:** klijent je vidi posle osvežavanja (povlačenje nadole u mobilnoj, R ili dugme „Osveži” u backoffice-u).
 * **Pregledač:** CORS dozvoljava samo adresu backoffice-a, a sesija u pregledaču ide kroz httpOnly kolačić umesto tokena u skladištu.
 * **Spoljni servis:** obaveštenja kandidatima šalje samo server, iza porta `NotificationSender`; za KT2 je implementacija koja samo ispisuje u log.
+
+## Rad bez mreže (KT3)
+
+### Koji klijent radi bez mreže i zašto
+
+Bez mreže radi **mobilna aplikacija za studente**.
+
+* **Čiji posao staje.** Studentski poslovi se rade na terenu: u magacinima i hladnjačama, na festivalima i sajmovima, u dostavi i na promocijama po tržnim centrima. Tu signala često nema ili je slab, ceo radni dan (smena traje od 4 do 12 sati), a na festivalima i vikend poslovima i po nekoliko dana.
+* **Šta student tada mora da vidi.** Svoje prijave i njihova stanja, a za prihvaćene smene adresu, vreme početka, trajanje smene, poslodavca i satnicu. Bez toga ne zna gde i kada treba da bude.
+* **Šta student tada mora da uradi.** Da povuče prijavu kada ne može da dođe. Što ranije povlačenje stigne, ranije se oslobađa mesto za drugog studenta, zato se povlačenje beleži odmah i šalje čim se veza vrati.
+* **Koliko uređaja menja iste podatke.** Prijave jednog studenta menja njegov telefon (ponekad i drugi uređaj sa istim nalogom) i referenti zadruge iz backoffice-a. Sukob zato nastaje između studenta i referenta, ne između više studenata.
+* **Zašto nije izabran backoffice.** Referenti rade u kancelariji zadruge, uz stalnu vezu, a backoffice u pregledaču ionako radi samo uz mrežu. Najvažnija akcija referenta, prihvatanje kandidata, zauzima mesto na oglasu, a o poslednjem mestu odlučuje server: prihvatanje bez mreže bi samo odložilo odbijanje. Više referenata menja iste prijave, pa bi rad bez mreže tamo stvarao mnogo više sukoba nego kod studenta, koji menja samo svoje prijave.
+
+Da je izabran backoffice, lokalna baza i red operacija bi bili u `apps/backoffice` (desktop), red bi slao promene statusa umesto povlačenja, a mobilna aplikacija bi ostala samo uz mrežu, kao sada backoffice. Portovi, Bloc-ovi i serverski deo (ključ operacije, pravilo sukoba) ostali bi isti.
+
+### Šta radi bez mreže, a šta namerno ne
+
+| Ekran ili akcija | Bez mreže |
+| --- | --- |
+| Moje prijave (`/applications`) | radi, čita samo iz lokalne baze |
+| Detalj prijave sa podacima oglasa (`/applications/:id`) | radi, čita samo iz lokalne baze |
+| Povlačenje prijave | radi, ide u red operacija |
+| Lista i detalj oglasa | prikazuju poslednje učitane oglase, samo za čitanje |
+| Prijava na oglas | ne radi: dugme je onemogućeno uz poruku, jer o slobodnom mestu odlučuje server |
+| Prijava na nalog (login) | ne radi: lozinku proverava server |
+
+Ekrani koji rade bez mreže podatke dobijaju samo iz lokalne baze, kroz tok (`Stream`): odgovor servera se prvo upiše u bazu, a ekran se osveži jer se baza promenila. Na vrhu ekrana stalno piše stanje veze i vreme poslednjeg uspešnog osvežavanja (na primer „Povezano · osveženo u 14:32” ili „Nema veze sa serverom · podaci od 14:32”). Kada osvežavanje ne uspe, poslednji podaci ostaju na ekranu, uz razlog.
+
+### Šta se čuva na uređaju
+
+Lokalna baza je SQLite preko paketa `drift`, u mobilnoj aplikaciji, iza portova iz paketa `use_cases`. Zajednički paketi ostaju čist Dart.
+
+* sve prijave prijavljenog studenta, sa podacima oglasa i vremenom poslednjeg osvežavanja;
+* poslednja učitana lista oglasa;
+* prijavljeni korisnik, da bi se aplikacija bez mreže otvorila sa njim (token je i dalje u Android Keystore-u);
+* red operacija koje još nisu poslate ili ih je server odbio.
+
+Podaci se čuvaju dok traje prijava: osvežavaju se pri pokretanju, povlačenjem nadole i po tajmeru dok je aplikacija otvorena.
+
+### Odjava i istek prijave
+
+* **Odjava**, i bez mreže, briše sa uređaja sve podatke te prijave (prijave, oglase, korisnika i token). Ostaju samo neposlate operacije, vezane za tog studenta. Ako ih ima, aplikacija pre odjave kaže koliko izmena čeka slanje i da će biti poslate kada se isti student ponovo prijavi. Bez mreže server ne sazna za odjavu, ali token je obrisan sa uređaja, a na serveru ističe sam.
+* **Istek prijave** briše iste podatke kao odjava i vraća na prijavu sa porukom „Prijava je istekla. Prijavite se ponovo.”, uz broj izmena koje čekaju.
+* **Drugi student na istom uređaju** vidi samo svoje podatke. Tuđe neposlate operacije ne vidi i one se nikada ne šalju u njegovo ime.
+
+### Operacija bez mreže: povlačenje prijave
+
+Povlačenje se upisuje u trajni red u lokalnoj bazi i ekran ga odmah prikazuje kao povučenu prijavu sa oznakom „Čeka slanje”. Pri upisu u red operacija dobija ključ (UUID), koji se šalje uz svaki pokušaj u zaglavlju `Idempotency-Key`. Red šalje sam, bez akcije korisnika, i nastavlja posle gašenja i ponovnog pokretanja aplikacije.
+
+Server za ključ pamti otisak zahteva (metoda, putanja i telo) i odgovor, 24 sata:
+
+* isti ključ i isti zahtev: vraća sačuvan odgovor i ne pravi novi efekat;
+* isti ključ i drugi zahtev: odbija sa `422` i kodom `idempotency-key-reused`;
+* isti ključ dok se prvi zahtev još obrađuje: `409` sa kodom `request-in-progress`.
+
+Važi vreme kada je povlačenje stiglo na server. Vreme sa telefona se ne koristi, jer sat uređaja može biti pogrešan, a za oglas je važno kada je mesto stvarno oslobođeno.
+
+### Pravilo ponavljanja
+
+| Odgovor | Šta red radi |
+| --- | --- |
+| nema veze, isteklo vreme, `5xx`, `408`, `429`, `409 request-in-progress` | šalje ponovo posle 5 s, pa 15 s, 30 s i dalje na svakih 60 s |
+| `2xx` | operacija je primenjena i izlazi iz reda |
+| `400`, `403`, `404`, `422` (server je odbio po pravilu) | operacija izlazi iz reda kao odbijena, sa razlogom; ne šalje se ponovo |
+| `401` (prijava je istekla) | red staje i čeka da se isti student ponovo prijavi; operacija ostaje u redu |
+
+Red šalje odmah posle upisa, pri pokretanju aplikacije, kada se veza vrati (prvo uspešno osvežavanje) i po tajmeru dok u njemu ima operacija. Prolazne greške ne zaustavljaju red trajno: staje tek kada server odgovori uspehom ili odbijanjem. Ponovno slanje istog povlačenja i posle 24 sata, kada server zaboravi ključ, ne pravi novi efekat, jer je povlačenje već povučene prijave ista namera (vidi ispod).
+
+### Pravilo sukoba i odbijanja
+
+O ishodu odlučuje server, prema stanju prijave **u trenutku kada operacija stigne**, istim pravilom prelaza iz domena (`canTransition`):
+
+| Dok je student bez mreže povukao prijavu, referent je | Ishod |
+| --- | --- |
+| nije menjao prijavu | povlačenje važi |
+| prihvatio prijavu | povlačenje važi (prihvaćena → povučena je dozvoljen prelaz), mesto se oslobađa |
+| odbio ili završio prijavu | **server odbija povlačenje** (`invalid-transition`): odluka referenta važi, jer je odbijena ili završena prijava krajnje stanje, a završena znači da je posao odrađen i isplaćen |
+| — (isti student je već povukao prijavu sa drugog uređaja) | **ista namera**: server vraća uspeh, bez novog efekta |
+
+Odbačene mogućnosti: „poslednja izmena važi” bi dozvolila da povlačenje sa telefona poništi već završen i isplaćen posao; „korisnik bira” bi studentu dalo da preglasa odluku referenta, a to mu uloga ne dozvoljava.
+
+Kada server odbije operaciju, ona izlazi iz reda, lokalna prijava se vraća na stanje sa servera, a student vidi poruku sa razlogom (na primer „Povlačenje nije primenjeno: prijava je u međuvremenu odbijena.”). Poruka je na listi „Moje prijave” i na detalju prijave i ostaje i posle gašenja aplikacije, dok je student ne potvrdi. Posle sinhronizacije telefon i backoffice prikazuju isto stanje. Serverski testovi pokrivaju sukob, istu nameru i ponovljen ključ.
+
+### Greške
+
+Poruka uvek razlikuje „Nema veze sa serverom.” od „Server je odbio izmenu.” i navodi razlog na srpskom, bez tehničkog teksta. Gde ima smisla, ekran nudi „Pokušaj ponovo”, i nijedan ekran ne ostaje u učitavanju bez kraja. Ekran pokazuje koje izmene još čekaju slanje i koje je server odbio. Backoffice radi samo uz mrežu: na desktopu i u pregledaču, kada veze nema, kaže „Nema veze sa serverom.”.
+
+### Sopstveni plugin: smena u kalendaru
+
+Na prihvaćenoj prijavi dugme „Dodaj u kalendar” upisuje smenu (naziv posla, poslodavac, adresa, početak i kraj) u kalendar telefona. Plugin je poseban paket `plugins/shift_calendar`, član workspace-a:
+
+* veza Darta i nativnog koda je definisana na jednom mestu, Pigeon definicijom u `plugins/shift_calendar/pigeons`;
+* nativni kôd je u Kotlinu: otvara kalendar sa popunjenim događajem (`Intent.ACTION_INSERT` i `CalendarContract`), pa dozvola za kalendar nije potrebna;
+* aplikacija koristi mogućnost kroz port iz paketa `use_cases`, a plugin je samo adapter;
+* na platformi bez implementacije, i na telefonu bez aplikacije za kalendar, dugme kaže „Dodavanje u kalendar nije dostupno na ovom uređaju.”.
+
+Mogućnost je izabrana jer student smenu koju je dobio mora da zapamti: kalendar ga podseća na nju i bez otvaranja Jobly-ja, i bez mreže.
 
 ### Testovi
 
