@@ -20,7 +20,7 @@ late SessionHandlers sessions;
 late Uri base;
 late String demoPassword;
 
-const testStudents = 6;
+const testStudents = 11;
 
 Future<String> logIn(String username, {String? password}) async {
   final answer = await http.post(
@@ -48,6 +48,20 @@ Future<StatusChangeOutcomeDto> change(String token, List<String> ids, String to)
   );
   expect(answer.statusCode, 200, reason: answer.body);
   return StatusChangeOutcomeDto.fromJson(jsonDecode(answer.body) as Map<String, Object?>);
+}
+
+Future<http.Response> withdraw(String token, String id, {String? key}) =>
+    http.post(base.replace(path: ApiPaths.withdrawal(id)), headers: {...as(token), ApiHeaders.idempotencyKey: ?key});
+
+String statusOf(http.Response response) =>
+    ApplicationRecordDto.fromJson(jsonDecode(response.body) as Map<String, Object?>).application.status;
+
+Future<String> storedStatus(String id) async {
+  final rows = await database.execute(
+    Sql.named('SELECT status FROM applications WHERE id = @id'),
+    parameters: {'id': id},
+  );
+  return rows.single.single! as String;
 }
 
 Future<String> pending(String studentId, String jobId, {ApplicationStatus status = ApplicationStatus.pending}) async {
@@ -110,7 +124,14 @@ void main() {
       notifications: const LoggingNotificationSender(apiKey: ''),
     );
     server = RelicServer(() => IOAdapter.bind(InternetAddress.loopbackIPv4, port: 0));
-    await server.mountAndStart(buildHandler(handlers, sessions, corsOrigins: const []));
+    await server.mountAndStart(
+      buildHandler(
+        handlers,
+        sessions,
+        idempotency: IdempotencyKeys(database, clock: const SystemClock()),
+        corsOrigins: const [],
+      ),
+    );
     base = Uri.parse('http://localhost:${server.port}');
   });
 
@@ -146,8 +167,22 @@ void main() {
     expect(codeOf(answers.firstWhere((a) => a.statusCode == 409)), ErrorCodes.alreadyApplied);
   });
 
-  test('dva referenta istovremeno menjaju istu prijavu: drugi dobija invalid-transition', () async {
-    final id = await pending('u-test-5', 'job-3');
+  test('dva referenta istovremeno daju različite odluke: drugi dobija invalid-transition', () async {
+    final id = await pending('u-test-5', 'job-3', status: ApplicationStatus.accepted);
+    final first = await logIn('referent1');
+    final other = await logIn('referent1');
+
+    final outcomes = await Future.wait([
+      change(first, [id], ApplicationStatusDto.rejected),
+      change(other, [id], ApplicationStatusDto.completed),
+    ]);
+
+    expect(outcomes.map((o) => o.changed.length), unorderedEquals([1, 0]));
+    expect(outcomes.firstWhere((o) => o.changed.isEmpty).errors.single.problem.code, ErrorCodes.invalidTransition);
+  });
+
+  test('dva referenta istovremeno daju istu odluku: ista namera, oba vide odbijenu prijavu', () async {
+    final id = await pending('u-test-5', 'job-4');
     final first = await logIn('referent1');
     final other = await logIn('referent1');
 
@@ -156,8 +191,9 @@ void main() {
       change(other, [id], ApplicationStatusDto.rejected),
     ]);
 
-    expect(outcomes.map((o) => o.changed.length), unorderedEquals([1, 0]));
-    expect(outcomes.firstWhere((o) => o.changed.isEmpty).errors.single.problem.code, ErrorCodes.invalidTransition);
+    expect(outcomes.map((o) => o.changed.length), [1, 1]);
+    expect(outcomes.expand((o) => o.errors), isEmpty);
+    expect(await storedStatus(id), ApplicationStatusDto.rejected);
   });
 
   test('kratko pismo mimo aplikacije: 422 letter-too-short sa granicom', () async {
@@ -197,6 +233,103 @@ void main() {
 
     expect(answer.statusCode, 403);
     expect(codeOf(answer), ErrorCodes.notAllowed);
+  });
+
+  test('ista prijava na oglas dvaput sa istim ključem: isti odgovor i jedan zapis u bazi', () async {
+    final token = await logIn('test7');
+    final headers = {...as(token), ApiHeaders.idempotencyKey: 'apply-test7'};
+    Future<http.Response> send() => http.post(
+      base.replace(path: ApiPaths.applications),
+      headers: headers,
+      body: jsonEncode(
+        const NewApplicationDto(jobId: 'job-5', letter: 'Rado bih radio ovaj posao uz fakultet.').toJson(),
+      ),
+    );
+
+    final first = await send();
+    final repeated = await send();
+    final rows = await database.execute(
+      Sql.named("SELECT count(*) FROM applications WHERE student_id = 'u-test-7' AND job_id = 'job-5'"),
+    );
+
+    expect([first.statusCode, repeated.statusCode], [201, 201]);
+    expect(repeated.body, first.body);
+    expect(repeated.headers['idempotent-replayed'], 'true');
+    expect(rows.single.single, 1);
+  });
+
+  test('jedan ključ je jedan zahtev: drugi zahtev odbijen, započet čeka, napušten se izvršava', () async {
+    final token = await logIn('test8');
+    final first = await pending('u-test-8', 'job-6');
+    final second = await pending('u-test-8', 'job-7');
+    final key = {'key': 'withdraw-test8'};
+
+    final once = await withdraw(token, first, key: 'withdraw-test8');
+    final other = await withdraw(token, second, key: 'withdraw-test8');
+    await database.execute(
+      Sql.named('UPDATE idempotency_keys SET status = NULL, body = NULL WHERE key = @key'),
+      parameters: key,
+    );
+    final running = await withdraw(token, first, key: 'withdraw-test8');
+    await database.execute(
+      Sql.named("UPDATE idempotency_keys SET created_at = now() - interval '2 minutes' WHERE key = @key"),
+      parameters: key,
+    );
+    final abandoned = await withdraw(token, first, key: 'withdraw-test8');
+
+    expect([once, other, running, abandoned].map((a) => a.statusCode), [200, 422, 409, 200]);
+    expect([codeOf(other), codeOf(running)], [ErrorCodes.idempotencyKeyReused, ErrorCodes.idempotencyKeyInUse]);
+    expect(await storedStatus(second), ApplicationStatusDto.pending);
+  });
+
+  test('isti ključ drugog studenta nije isti zahtev', () async {
+    final mine = await pending('u-test-9', 'job-6');
+    final theirs = await pending('u-test-10', 'job-6');
+
+    final answers = [
+      await withdraw(await logIn('test9'), mine, key: 'shared-key'),
+      await withdraw(await logIn('test10'), theirs, key: 'shared-key'),
+    ];
+
+    expect(answers.map((a) => a.statusCode), [200, 200]);
+    expect(
+      [await storedStatus(mine), await storedStatus(theirs)],
+      [ApplicationStatusDto.withdrawn, ApplicationStatusDto.withdrawn],
+    );
+  });
+
+  test('sukob: referent je odbio prijavu dok je student bez mreže povukao, odluka referenta važi', () async {
+    final id = await pending('u-test-11', 'job-6');
+    await change(await logIn('referent1'), [id], ApplicationStatusDto.rejected);
+
+    final late = await withdraw(await logIn('test11'), id, key: 'offline-$id');
+
+    expect(late.statusCode, 409);
+    expect(codeOf(late), ErrorCodes.invalidTransition);
+    expect(bodyOf(late)['from'], ApplicationStatusDto.rejected);
+    expect(await storedStatus(id), ApplicationStatusDto.rejected);
+  });
+
+  test('referent je prihvatio prijavu dok je student bez mreže povukao: povlačenje važi', () async {
+    final id = await pending('u-test-11', 'job-1');
+    await change(await logIn('referent1'), [id], ApplicationStatusDto.accepted);
+
+    final late = await withdraw(await logIn('test11'), id, key: 'offline-$id');
+
+    expect(late.statusCode, 200);
+    expect(statusOf(late), ApplicationStatusDto.withdrawn);
+  });
+
+  test('ista namera: povlačenje sa dva uređaja sa različitim ključevima daje isti ishod', () async {
+    final id = await pending('u-test-11', 'job-7');
+    final token = await logIn('test11');
+
+    final phone = await withdraw(token, id, key: 'phone-$id');
+    final tablet = await withdraw(token, id, key: 'tablet-$id');
+
+    expect([phone.statusCode, tablet.statusCode], [200, 200]);
+    expect([statusOf(phone), statusOf(tablet)], [ApplicationStatusDto.withdrawn, ApplicationStatusDto.withdrawn]);
+    expect(tablet.headers['idempotent-replayed'], isNull);
   });
 
   test('loša lozinka: 401 invalid-credentials', () async {

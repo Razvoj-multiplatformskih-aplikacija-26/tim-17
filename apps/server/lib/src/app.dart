@@ -4,10 +4,17 @@ import 'package:relic/relic.dart';
 import 'cors.dart';
 import 'handlers.dart';
 import 'http.dart';
+import 'idempotency.dart';
 import 'sessions.dart';
 
-Handler buildHandler(JobBoardHandlers handlers, SessionHandlers sessions, {required List<String> corsOrigins}) {
+Handler buildHandler(
+  JobBoardHandlers handlers,
+  SessionHandlers sessions, {
+  required IdempotencyKeys idempotency,
+  required List<String> corsOrigins,
+}) {
   final signedIn = sessions.signedIn;
+  final once = idempotency.once;
   final router = RelicRouter()
     ..get(ApiPaths.health, (request) => Response.ok(body: Body.fromString('ok')))
     ..post(ApiPaths.sessions, sessions.logIn)
@@ -17,10 +24,10 @@ Handler buildHandler(JobBoardHandlers handlers, SessionHandlers sessions, {requi
     ..get(ApiPaths.job(':id'), signedIn(handlers.job))
     ..get(ApiPaths.myApplications, signedIn(handlers.myApplications))
     ..get(ApiPaths.applications, signedIn(handlers.allApplications))
-    ..post(ApiPaths.applications, signedIn(handlers.apply))
-    ..post(ApiPaths.statusChanges, signedIn(handlers.changeStatus))
+    ..post(ApiPaths.applications, signedIn(once(handlers.apply)))
+    ..post(ApiPaths.statusChanges, signedIn(once(handlers.changeStatus)))
     ..get(ApiPaths.application(':id'), signedIn(handlers.application))
-    ..post(ApiPaths.withdrawal(':id'), signedIn(handlers.withdraw))
+    ..post(ApiPaths.withdrawal(':id'), signedIn(once(handlers.withdraw)))
     ..fallback = respondWith((request) => problemResponse(notFoundRoute));
   return const Pipeline()
       .addMiddleware(logRequests())
