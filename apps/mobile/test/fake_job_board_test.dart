@@ -82,13 +82,18 @@ void main() {
     });
 
     test('povlačenje menja stanje, a zapis ostaje', () async {
-      final before = await dependencies.getMyApplications(AppDependencies.demoStudent);
+      Future<List<ApplicationRecord>> mine() async {
+        await dependencies.refreshMyApplications(AppDependencies.demoStudent);
+        return (await dependencies.watchMyApplications(AppDependencies.demoStudent).first)!.records;
+      }
+
+      final before = await mine();
       final result = await dependencies.withdrawApplication(
         id: const JobApplicationId('app-1'),
         by: AppDependencies.demoStudent,
       );
       expect(result.valueOrNull?.status, ApplicationStatus.withdrawn);
-      final after = await dependencies.getMyApplications(AppDependencies.demoStudent);
+      final after = await mine();
       expect(after.length, before.length);
     });
 

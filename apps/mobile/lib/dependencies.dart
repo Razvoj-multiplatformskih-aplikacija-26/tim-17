@@ -13,17 +13,23 @@ final class AppDependencies {
     required ApplicationRepository applications,
     required CandidateRepository candidates,
     required SessionRepository sessions,
+    ApplicationsFeed? feed,
     this.fakeJobBoard,
-  }) : getJobs = GetJobs(jobs: jobs),
+  }) : feed =
+           feed ??
+           OnlineApplicationsFeed(
+             getMyApplications: GetMyApplications(
+               applications: applications,
+               records: ApplicationRecords(jobs: jobs, candidates: candidates),
+             ),
+             clock: clock,
+           ),
+       getJobs = GetJobs(jobs: jobs),
        applyForJob = ApplyForJob(
          jobs: jobs,
          applications: applications,
          records: ApplicationRecords(jobs: jobs, candidates: candidates),
          clock: clock,
-       ),
-       getMyApplications = GetMyApplications(
-         applications: applications,
-         records: ApplicationRecords(jobs: jobs, candidates: candidates),
        ),
        withdrawApplication = WithdrawApplication(
          applications: applications,
@@ -73,7 +79,10 @@ final class AppDependencies {
   final Clock clock;
   final GetJobs getJobs;
   final ApplyForJob applyForJob;
-  final GetMyApplications getMyApplications;
+  final ApplicationsFeed feed;
+  late final WatchMyApplications watchMyApplications = WatchMyApplications(feed: feed);
+  late final RefreshMyApplications refreshMyApplications = RefreshMyApplications(feed: feed);
+  late final AcknowledgeRejection acknowledgeRejection = AcknowledgeRejection(feed: feed);
   final WithdrawApplication withdrawApplication;
   final LogIn logIn;
   final RestoreSession restoreSession;

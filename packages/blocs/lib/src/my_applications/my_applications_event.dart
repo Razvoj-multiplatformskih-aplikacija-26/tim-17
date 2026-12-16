@@ -48,6 +48,22 @@ final class MyApplicationsNoticeAcknowledged extends MyApplicationsEvent {
   const MyApplicationsNoticeAcknowledged();
 }
 
+final class MyApplicationsRejectionAcknowledged extends MyApplicationsEvent {
+  const MyApplicationsRejectionAcknowledged(this.changeKey);
+
+  final String changeKey;
+
+  @override
+  List<Object?> get props => [changeKey];
+}
+
+final class _MyApplicationsArrived extends MyApplicationsEvent {
+  const _MyApplicationsArrived(this.student, this.snapshot);
+
+  final User student;
+  final ApplicationsSnapshot? snapshot;
+}
+
 final class MyApplicationsStudentChanged extends MyApplicationsEvent {
   const MyApplicationsStudentChanged(this.student);
 
