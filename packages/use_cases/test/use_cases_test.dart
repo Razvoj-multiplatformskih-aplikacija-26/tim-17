@@ -212,4 +212,37 @@ void main() {
       expect(board.saves, 0);
     });
   });
+
+  group('OnlineApplicationsFeed', () {
+    OnlineApplicationsFeed feed() => OnlineApplicationsFeed(
+      getMyApplications: GetMyApplications(applications: board, records: recordsOf(board)),
+      clock: FixedClock(now),
+    );
+
+    test('pre osvežavanja nema podataka, posle njega tok donosi prijave i vreme', () async {
+      final online = feed();
+      final snapshots = online.watch(student);
+      final first = await snapshots.first;
+      await online.refresh(student);
+      final latest = await online.watch(student).first;
+      expect(first, isNull);
+      expect([for (final r in latest!.records) r.id.value], ['a1']);
+      expect(latest.refreshedAt, now.toUtc());
+      expect(latest.pending, isEmpty);
+    });
+
+    test('osvežavanje jednog studenta ne menja tok drugog', () async {
+      final online = feed();
+      await online.refresh(student);
+      expect(await online.watch(otherStudent).first, isNull);
+    });
+
+    test('neuspelo osvežavanje baca izuzetak i ostavlja poslednje podatke', () async {
+      final online = feed();
+      await online.refresh(student);
+      board.failingRequests = 1;
+      await expectLater(online.refresh(student), throwsA(isA<RepositoryException>()));
+      expect((await online.watch(student).first)?.records, hasLength(1));
+    });
+  });
 }

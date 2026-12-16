@@ -5,7 +5,7 @@ import 'package:use_cases/use_cases.dart';
 
 import 'api_client.dart';
 
-final class HttpJobBoard implements JobPostingRepository, ApplicationRepository, CandidateRepository {
+final class HttpJobBoard implements JobPostingRepository, ApplicationRepository, CandidateRepository, WithdrawalSender {
   HttpJobBoard(this._api);
 
   final ApiClient _api;
@@ -89,6 +89,20 @@ final class HttpJobBoard implements JobPostingRepository, ApplicationRepository,
       };
     }
     return Success(_remember(outcome.changed.single.toDomain()).application);
+  }
+
+  @override
+  Future<Result<ApplicationRecord>> send(JobApplicationId id, {required String idempotencyKey}) async {
+    final answer = await _api.post(ApiPaths.withdrawal(id.value), headers: {ApiHeaders.idempotencyKey: idempotencyKey});
+    if (answer case ApiAccepted(replayed: true)) {
+      try {
+        final current = await _api.get(ApiPaths.application(id.value));
+        if (current case ApiAccepted()) return resultOf(current, _record);
+      } on RepositoryException {
+        return resultOf(answer, _record);
+      }
+    }
+    return resultOf(answer, _record);
   }
 
   @override

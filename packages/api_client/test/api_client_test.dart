@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:api_client/api_client.dart';
 import 'package:api_contract/api_contract.dart';
+import 'package:api_mapping/api_mapping.dart';
 import 'package:domain/domain.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -116,5 +117,108 @@ void main() {
     final result = await HttpJobBoard(clientOver(server)).saveApplication(application, from: ApplicationStatus.pending);
 
     expect(result, const Failure<JobApplication>(NoSlotsLeft()));
+  });
+
+  group('slanje povlačenja iz reda', () {
+    ApplicationRecord record(ApplicationStatus status) => ApplicationRecord(
+      application: JobApplication(
+        id: const JobApplicationId('app-1'),
+        jobId: const JobPostingId('job-1'),
+        studentId: const UserId('u-student'),
+        status: status,
+        appliedAt: DateTime.utc(2026, 11, 1),
+      ),
+      job: JobPosting(
+        id: const JobPostingId('job-1'),
+        employerId: const EmployerId('emp-1'),
+        employerName: 'Logistika Plus',
+        title: 'Radnik u magacinu',
+        description: 'Sortiranje robe.',
+        city: 'Beograd',
+        category: JobCategory.warehouse,
+        shift: WorkShift.morning,
+        payType: PayType.hourly,
+        hourlyRate: 450,
+        requiredWorkers: 5,
+        startsAt: DateTime.utc(2026, 12, 20, 7),
+        postedAt: DateTime.utc(2026, 12, 1),
+      ),
+      candidate: const Candidate(
+        id: UserId('u-student'),
+        fullName: 'Nikola Petrović',
+        faculty: '',
+        email: '',
+        phone: '',
+      ),
+    );
+
+    http.Response recordAnswer(ApplicationStatus status, {bool replayed = false}) => http.Response(
+      jsonEncode(record(status).toDto().toJson()),
+      200,
+      headers: {'content-type': 'application/json', if (replayed) 'idempotent-replayed': 'true'},
+    );
+
+    test('svaki pokušaj nosi isti ključ u zaglavlju Idempotency-Key', () async {
+      final keys = <String?>[];
+      final server = MockClient((request) async {
+        keys.add(request.headers[ApiHeaders.idempotencyKey]);
+        expect(request.url.path, ApiPaths.withdrawal('app-1'));
+        return recordAnswer(ApplicationStatus.withdrawn);
+      });
+      final board = HttpJobBoard(clientOver(server));
+
+      await board.send(const JobApplicationId('app-1'), idempotencyKey: 'k-1');
+      final result = await board.send(const JobApplicationId('app-1'), idempotencyKey: 'k-1');
+
+      expect(keys, ['k-1', 'k-1']);
+      expect(result.valueOrNull?.status, ApplicationStatus.withdrawn);
+    });
+
+    test('ponovljen sačuvan odgovor se dopunjuje trenutnim stanjem sa servera', () async {
+      final server = MockClient(
+        (request) async => request.method == 'POST'
+            ? recordAnswer(ApplicationStatus.withdrawn, replayed: true)
+            : recordAnswer(ApplicationStatus.withdrawn),
+      );
+
+      final result = await HttpJobBoard(clientOver(server))
+          .send(const JobApplicationId('app-1'), idempotencyKey: 'k-2');
+
+      expect(result.valueOrNull?.status, ApplicationStatus.withdrawn);
+    });
+
+    test('odbijeno povlačenje je Failure sa razlogom, a ključ u obradi je prolazna greška', () async {
+      var answers = [
+        problemAnswer(
+          const ProblemDto(
+            status: 409,
+            code: ErrorCodes.invalidTransition,
+            title: 'Invalid transition',
+            from: 'rejected',
+            to: 'withdrawn',
+          ),
+        ),
+        problemAnswer(const ProblemDto(status: 409, code: ErrorCodes.idempotencyKeyInUse, title: 'Running')),
+      ];
+      final server = MockClient((request) async {
+        final next = answers.first;
+        answers = answers.sublist(1);
+        return next;
+      });
+      final board = HttpJobBoard(clientOver(server));
+
+      final refused = await board.send(const JobApplicationId('app-1'), idempotencyKey: 'k-3');
+
+      expect(
+        refused,
+        const Failure<ApplicationRecord>(
+          InvalidTransition(from: ApplicationStatus.rejected, to: ApplicationStatus.withdrawn),
+        ),
+      );
+      await expectLater(
+        board.send(const JobApplicationId('app-1'), idempotencyKey: 'k-3'),
+        throwsA(isA<RepositoryException>().having((e) => e.failure, 'failure', RepositoryFailure.unavailable)),
+      );
+    });
   });
 }

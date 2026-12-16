@@ -34,7 +34,9 @@ class _JoblyAppState extends State<JoblyApp> {
     applyForJob: widget.dependencies.applyForJob,
   );
   late final MyApplicationsBloc _applications = MyApplicationsBloc(
-    getMyApplications: widget.dependencies.getMyApplications,
+    watchMyApplications: widget.dependencies.watchMyApplications,
+    refreshMyApplications: widget.dependencies.refreshMyApplications,
+    acknowledgeRejection: widget.dependencies.acknowledgeRejection,
     withdrawApplication: widget.dependencies.withdrawApplication,
   );
   late final GoRouter _router = createRouter(_session);
