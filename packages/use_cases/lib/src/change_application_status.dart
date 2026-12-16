@@ -41,10 +41,15 @@ final class ChangeApplicationStatus {
         continue;
       }
       switch (applyStatusChange(application, to, job: job, applications: working)) {
+        case Failure(error: InvalidTransition(:final from, :final to)) when sameIntent(from, to):
+          changed.add(application);
         case Failure(:final error):
           errors[id] = error;
         case Success(:final value):
           switch (await applications.saveApplication(value, from: application.status)) {
+            case Failure(error: InvalidTransition(:final from, :final to)) when sameIntent(from, to):
+              working[index] = value;
+              changed.add(value);
             case Failure(:final error):
               errors[id] = error;
             case Success(:final value):

@@ -29,6 +29,16 @@ void main() {
       }
     }
 
+    test('ista namera je ponovljeno stanje u koje se prelazi, osim čekanja', () {
+      expect(sameIntent(withdrawn, withdrawn), isTrue);
+      expect(sameIntent(accepted, accepted), isTrue);
+      expect(sameIntent(rejected, rejected), isTrue);
+      expect(sameIntent(completed, completed), isTrue);
+      expect(sameIntent(pending, pending), isFalse);
+      expect(sameIntent(rejected, withdrawn), isFalse);
+      expect(sameIntent(accepted, withdrawn), isFalse);
+    });
+
     test('odbijena, završena i povučena su krajnja stanja', () {
       expect(rejected.isFinal, isTrue);
       expect(completed.isFinal, isTrue);

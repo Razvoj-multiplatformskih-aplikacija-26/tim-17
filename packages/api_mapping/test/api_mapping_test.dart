@@ -104,6 +104,11 @@ void main() {
     expect(problem.toDomainError(), const LetterTooShort(25, min: 30));
   });
 
+  test('greške ključa operacije nisu domenske greške', () {
+    expect(const ProblemDto(status: 422, code: ErrorCodes.idempotencyKeyReused, title: 'x').toDomainError(), isNull);
+    expect(const ProblemDto(status: 409, code: ErrorCodes.idempotencyKeyInUse, title: 'x').toDomainError(), isNull);
+  });
+
   test('nepoznat kôd sa novijeg servera nije domenska greška', () {
     expect(const ProblemDto(status: 409, code: 'job-paused', title: 'Paused').toDomainError(), isNull);
     expect(const ProblemDto(status: 422, code: ErrorCodes.letterTooShort, title: 'x').toDomainError(), isNull);

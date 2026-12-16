@@ -91,6 +91,12 @@ void main() {
     expect(() => StatusChangeDto.fromJson({'ids': 'a', 'to': 'rejected'}), throwsFormatException);
   });
 
+  test('ključ operacije putuje u zaglavlju, a kodovi njegovih grešaka su različiti od domenskih', () {
+    expect(ApiHeaders.idempotencyKey, 'Idempotency-Key');
+    expect(ErrorCodes.idempotencyKeyReused, isNot(ErrorCodes.idempotencyKeyInUse));
+    expect(ErrorCodes.idempotencyKeyInUse, isNot(ErrorCodes.invalidTransition));
+  });
+
   test('sesija nosi token samo kada klijent ne koristi kolačić', () {
     const user = UserDto(id: 'u-1', username: 'student1', role: UserDto.student, firstName: 'Ana', lastName: 'Ilić');
     final withToken = SessionDto(user: user, expiresAt: DateTime.utc(2026, 11, 6), token: 'abc');

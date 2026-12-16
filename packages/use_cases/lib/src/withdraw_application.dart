@@ -15,10 +15,15 @@ final class WithdrawApplication {
     if (application == null) return const Failure(NotFound());
     if (!AccessPolicy.canWithdraw(by, application)) return const Failure(NotAllowed());
     switch (domain.withdrawApplication(application, by: by.id)) {
+      case Failure(error: InvalidTransition(:final from, :final to)) when sameIntent(from, to):
+        return Success(await records.one(application));
       case Failure(:final error):
         return Failure(error);
       case Success(:final value):
         return switch (await applications.saveApplication(value, from: application.status)) {
+          Failure(error: InvalidTransition(:final from, :final to)) when sameIntent(from, to) => Success(
+            await records.one(value),
+          ),
           Failure(:final error) => Failure(error),
           Success(:final value) => Success(await records.one(value)),
         };

@@ -17,6 +17,9 @@ const _transitions = <ApplicationStatus, Set<ApplicationStatus>>{
 
 bool canTransition(ApplicationStatus from, ApplicationStatus to) => _transitions[from]?.contains(to) ?? false;
 
+bool sameIntent(ApplicationStatus current, ApplicationStatus intended) =>
+    current == intended && intended != ApplicationStatus.pending;
+
 Set<ApplicationStatus> allowedTransitions(ApplicationStatus from) => {
   for (final to in ApplicationStatus.values)
     if (canTransition(from, to)) to,

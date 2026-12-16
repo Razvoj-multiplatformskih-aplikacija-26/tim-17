@@ -14,6 +14,11 @@ abstract final class ApiPaths {
   static String withdrawal(String id) => '${application(id)}/withdrawal';
 }
 
+abstract final class ApiHeaders {
+  static const idempotencyKey = 'Idempotency-Key';
+  static const idempotentReplayed = 'Idempotent-Replayed';
+}
+
 abstract final class ApiCookies {
   static const session = 'jobly_session';
 }

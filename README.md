@@ -247,7 +247,9 @@ Server za ključ pamti otisak zahteva (metoda, putanja i telo) i odgovor, 24 sat
 
 * isti ključ i isti zahtev: vraća sačuvan odgovor i ne pravi novi efekat;
 * isti ključ i drugi zahtev: odbija sa `422` i kodom `idempotency-key-reused`;
-* isti ključ dok se prvi zahtev još obrađuje: `409` sa kodom `request-in-progress`.
+* isti ključ dok se prvi zahtev još obrađuje: `409` sa kodom `idempotency-key-in-use`.
+
+Ključ se pamti po korisniku, pa isti ključ drugog korisnika nije isti zahtev. Isto povlačenje poslato dvaput sa različitim ključevima (na primer sa dva uređaja) je ista namera: drugi put server vraća povučenu prijavu, bez novog upisa (`sameIntent` u domenu).
 
 Važi vreme kada je povlačenje stiglo na server. Vreme sa telefona se ne koristi, jer sat uređaja može biti pogrešan, a za oglas je važno kada je mesto stvarno oslobođeno.
 
@@ -255,9 +257,9 @@ Važi vreme kada je povlačenje stiglo na server. Vreme sa telefona se ne korist
 
 | Odgovor | Šta red radi |
 | --- | --- |
-| nema veze, isteklo vreme, `5xx`, `408`, `429`, `409 request-in-progress` | šalje ponovo posle 5 s, pa 15 s, 30 s i dalje na svakih 60 s |
+| nema veze, isteklo vreme, `5xx`, `408`, `429`, `409` sa kodom `idempotency-key-in-use` | šalje ponovo posle 5 s, pa 15 s, 30 s i dalje na svakih 60 s |
 | `2xx` | operacija je primenjena i izlazi iz reda |
-| `400`, `403`, `404`, `422` (server je odbio po pravilu) | operacija izlazi iz reda kao odbijena, sa razlogom; ne šalje se ponovo |
+| ostali `4xx`, na primer `409 invalid-transition`, `403 not-allowed`, `404 not-found` (server je odbio) | operacija izlazi iz reda kao odbijena, sa razlogom; ne šalje se ponovo |
 | `401` (prijava je istekla) | red staje i čeka da se isti student ponovo prijavi; operacija ostaje u redu |
 
 Red šalje odmah posle upisa, pri pokretanju aplikacije, kada se veza vrati (prvo uspešno osvežavanje) i po tajmeru dok u njemu ima operacija. Prolazne greške ne zaustavljaju red trajno: staje tek kada server odgovori uspehom ili odbijanjem. Ponovno slanje istog povlačenja i posle 24 sata, kada server zaboravi ključ, ne pravi novi efekat, jer je povlačenje već povučene prijave ista namera (vidi ispod).

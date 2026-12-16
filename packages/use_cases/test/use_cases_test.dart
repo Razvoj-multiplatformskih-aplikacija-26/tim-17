@@ -110,6 +110,21 @@ void main() {
       expect(board.saves, 0);
     });
 
+    test('ponovljeno povlačenje je ista namera: uspeh bez novog upisa', () async {
+      board.applications.add(application('a6', 'closed', status: ApplicationStatus.withdrawn));
+      final result = await withdraw()(id: const JobApplicationId('a6'), by: student);
+      expect(result.valueOrNull?.status, ApplicationStatus.withdrawn);
+      expect(board.saves, 0);
+    });
+
+    test('povlačenje koje je drugi uređaj upisao u međuvremenu je ista namera', () async {
+      board.beforeNextSave = () =>
+          board.applications[0] = board.applications[0].copyWith(status: ApplicationStatus.withdrawn);
+      final result = await withdraw()(id: const JobApplicationId('a1'), by: student);
+      expect(result.valueOrNull?.status, ApplicationStatus.withdrawn);
+      expect(board.saves, 0);
+    });
+
     test('završena prijava ne može da se povuče', () async {
       board.applications.add(application('a5', 'closed', status: ApplicationStatus.completed));
       expect(
@@ -152,6 +167,14 @@ void main() {
         const JobApplicationId('nema'): const NotFound(),
       });
       expect(board.saves, 1);
+    });
+
+    test('isto stanje koje je drugi referent već upisao je ista namera', () async {
+      board.applications.add(application('a7', 'j1', status: ApplicationStatus.rejected));
+      final outcome = await change()(ids: {const JobApplicationId('a7')}, to: ApplicationStatus.rejected, by: referent);
+      expect([for (final r in outcome.changed) r.id.value], ['a7']);
+      expect(outcome.errors, isEmpty);
+      expect(board.saves, 0);
     });
 
     test('prihvatanje poštuje slobodna mesta i unutar iste masovne promene', () async {
