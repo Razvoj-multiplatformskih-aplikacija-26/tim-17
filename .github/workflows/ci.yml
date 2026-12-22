@@ -27,9 +27,9 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Test shared packages on the VM and in Chrome
+      - name: Test shared packages and plugins
         run: |
-          for package in packages/*/; do
+          for package in packages/*/ plugins/*/; do
             echo "::group::${package}"
             if grep -q "sdk: flutter" "${package}pubspec.yaml"; then
               (cd "${package}" && flutter test)

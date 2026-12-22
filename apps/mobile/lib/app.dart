@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ui/ui.dart';
 
 import 'dependencies.dart';
+import 'models/waiting_changes.dart';
 import 'router.dart';
 import 'theme_mode.dart';
 
@@ -38,12 +39,19 @@ class _JoblyAppState extends State<JoblyApp> {
     refreshMyApplications: widget.dependencies.refreshMyApplications,
     acknowledgeRejection: widget.dependencies.acknowledgeRejection,
     withdrawApplication: widget.dependencies.withdrawApplication,
+    refreshEvery: const Duration(seconds: 30),
   );
+  late final ShiftCalendarBloc _calendar = ShiftCalendarBloc(
+    addShiftToCalendar: widget.dependencies.addShiftToCalendar,
+  );
+  final _waiting = WaitingChanges();
   late final GoRouter _router = createRouter(_session);
 
   @override
   void dispose() {
     _router.dispose();
+    _waiting.dispose();
+    _calendar.close();
     _applications.close();
     _jobs.close();
     _session.close();
@@ -55,20 +63,28 @@ class _JoblyAppState extends State<JoblyApp> {
       SignedIn(:final user) => user,
       _ => null,
     };
+    _waiting.count.value = switch ((session, _applications.state)) {
+      (SignedOut(reason: SignOutReason.expired), MyApplicationsLoaded(:final pending)) => pending.length,
+      _ => 0,
+    };
     _jobs.add(JobsStudentChanged(student));
     _applications.add(MyApplicationsStudentChanged(student));
   }
 
   @override
   Widget build(BuildContext context) {
-    return RepositoryProvider.value(
-      value: widget.dependencies,
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider.value(value: widget.dependencies),
+        RepositoryProvider.value(value: _waiting),
+      ],
       child: MultiBlocProvider(
         providers: [
           BlocProvider(create: (_) => ThemeModeCubit(widget.themeMode)),
           BlocProvider.value(value: _session),
           BlocProvider.value(value: _jobs),
           BlocProvider.value(value: _applications),
+          BlocProvider.value(value: _calendar),
         ],
         child: BlocListener<SessionBloc, SessionState>(
           listenWhen: (previous, current) => current is! SessionUnknown,

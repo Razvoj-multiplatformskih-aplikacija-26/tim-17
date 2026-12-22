@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ui/ui.dart';
+import 'package:use_cases/use_cases.dart';
 
 import '../widgets/info_row.dart';
+import '../widgets/offline_status.dart';
 
 class ApplicationDetailScreen extends StatelessWidget {
   const ApplicationDetailScreen({super.key, required this.id, this.justApplied = false});
@@ -46,27 +48,40 @@ class ApplicationDetailScreen extends StatelessWidget {
               ),
             )
           : null,
-      body: BlocConsumer<MyApplicationsBloc, MyApplicationsState>(
-        listenWhen: (previous, current) => current is MyApplicationsLoaded && current.notice != null,
-        listener: (context, state) => _onNotice(context, (state as MyApplicationsLoaded).notice!),
-        builder: (context, state) => switch (state) {
-          MyApplicationsLoading() => const LoadingView(),
-          MyApplicationsFailure(:final cause) => FailureView(
-            cause: cause,
-            onRetry: () => context.read<MyApplicationsBloc>().add(const MyApplicationsRetried()),
-          ),
-          MyApplicationsEmpty() => const _NotFound(),
-          MyApplicationsLoaded() => switch (state.find(id)) {
-            null => const _NotFound(),
-            final record => _ApplicationDetail(
-              record: record,
-              canWithdraw: state.canWithdraw(record),
-              withdrawing: state.withdrawingId == record.id,
+      body: BlocListener<ShiftCalendarBloc, ShiftCalendarState>(
+        listener: _onCalendar,
+        child: BlocConsumer<MyApplicationsBloc, MyApplicationsState>(
+          listenWhen: (previous, current) => current is MyApplicationsLoaded && current.notice != null,
+          listener: (context, state) => _onNotice(context, (state as MyApplicationsLoaded).notice!),
+          builder: (context, state) => switch (state) {
+            MyApplicationsLoading() => const LoadingView(),
+            MyApplicationsFailure(:final cause) => FailureView(
+              cause: cause,
+              onRetry: () => context.read<MyApplicationsBloc>().add(const MyApplicationsRetried()),
             ),
+            MyApplicationsEmpty() => const _NotFound(),
+            MyApplicationsLoaded() => switch (state.find(id)) {
+              null => const _NotFound(),
+              final record => _ApplicationDetail(
+                state: state,
+                record: record,
+                canWithdraw: state.canWithdraw(record),
+                withdrawing: state.withdrawingId == record.id,
+              ),
+            },
           },
-        },
+        ),
       ),
     );
+  }
+
+  void _onCalendar(BuildContext context, ShiftCalendarState state) {
+    final message = switch (state) {
+      ShiftCalendarFinished(result: CalendarResult.unavailable) => calendarUnavailableMessage,
+      ShiftCalendarFailed() => 'Smena nije dodata u kalendar. Pokušaj ponovo.',
+      _ => null,
+    };
+    if (message != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -79,8 +94,14 @@ class _NotFound extends StatelessWidget {
 }
 
 class _ApplicationDetail extends StatelessWidget {
-  const _ApplicationDetail({required this.record, required this.canWithdraw, required this.withdrawing});
+  const _ApplicationDetail({
+    required this.state,
+    required this.record,
+    required this.canWithdraw,
+    required this.withdrawing,
+  });
 
+  final MyApplicationsLoaded state;
   final ApplicationRecord record;
   final bool canWithdraw;
   final bool withdrawing;
@@ -114,9 +135,13 @@ class _ApplicationDetail extends StatelessWidget {
     final theme = Theme.of(context);
     final job = record.job;
     final letter = record.application.letter;
+    final rejection = state.rejectionOf(record.id);
     return ListView(
       padding: EdgeInsets.fromLTRB(20, 8, 20, 32 + MediaQuery.paddingOf(context).bottom),
       children: [
+        ConnectionBanner(state: state),
+        if (rejection != null) ...[const SizedBox(height: 8), RejectionNotice(rejection: rejection)],
+        const SizedBox(height: 16),
         Semantics(header: true, child: Text(job.title, style: theme.textTheme.headlineMedium)),
         const SizedBox(height: 4),
         Text(
@@ -128,6 +153,10 @@ class _ApplicationDetail extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: StatusBadge(status: record.status),
         ),
+        if (state.isPending(record.id)) ...[
+          const SizedBox(height: 8),
+          const Align(alignment: Alignment.centerLeft, child: PendingLabel()),
+        ],
         const SizedBox(height: 16),
         SectionCard(
           children: [
@@ -144,6 +173,16 @@ class _ApplicationDetail extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 24),
+        if (context.read<ShiftCalendarBloc>().offersFor(record)) ...[
+          OutlinedButton.icon(
+            onPressed: context.watch<ShiftCalendarBloc>().state is ShiftCalendarAdding
+                ? null
+                : () => context.read<ShiftCalendarBloc>().add(ShiftCalendarRequested(record)),
+            icon: const Icon(Icons.event_available_outlined),
+            label: const Text('Dodaj u kalendar'),
+          ),
+          const SizedBox(height: 12),
+        ],
         OutlinedButton.icon(
           onPressed: () => context.push('/jobs/${job.id.value}'),
           icon: const Icon(Icons.work_outline_rounded),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ui/ui.dart';
 
 import '../widgets/application_card.dart';
+import '../widgets/offline_status.dart';
 import '../widgets/top_bar.dart';
 
 class MyApplicationsScreen extends StatelessWidget {
@@ -51,6 +52,7 @@ class MyApplicationsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                ..._status(state),
                 ..._body(context, state),
               ],
             );
@@ -58,6 +60,28 @@ class MyApplicationsScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  List<Widget> _status(MyApplicationsState state) {
+    if (state is! MyApplicationsReady) return const [];
+    final titles = switch (state) {
+      MyApplicationsLoaded(:final applications) => {for (final r in applications) r.id: r.job.title},
+      _ => const <JobApplicationId, String>{},
+    };
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+        sliver: SliverList.list(
+          children: [
+            ConnectionBanner(state: state),
+            for (final rejection in state.rejections) ...[
+              const SizedBox(height: 8),
+              RejectionNotice(rejection: rejection, jobTitle: titles[rejection.applicationId]),
+            ],
+          ],
+        ),
+      ),
+    ];
   }
 
   List<Widget> _body(BuildContext context, MyApplicationsState state) {
@@ -96,7 +120,7 @@ class MyApplicationsScreen extends StatelessWidget {
             ),
           ),
         ];
-      case MyApplicationsLoaded(:final visible, :final filter):
+      case MyApplicationsLoaded(:final visible, :final filter, :final pending):
         if (visible.isEmpty) {
           return [
             fill(
@@ -116,7 +140,11 @@ class MyApplicationsScreen extends StatelessWidget {
               separatorBuilder: (context, index) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final record = visible[index];
-                return ApplicationCard(record: record, onTap: () => context.push('/applications/${record.id.value}'));
+                return ApplicationCard(
+                  record: record,
+                  pending: pending.contains(record.id),
+                  onTap: () => context.push('/applications/${record.id.value}'),
+                );
               },
             ),
           ),

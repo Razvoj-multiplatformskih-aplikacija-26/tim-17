@@ -2,11 +2,14 @@ import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
 
+import 'offline_status.dart';
+
 class ApplicationCard extends StatelessWidget {
-  const ApplicationCard({super.key, required this.record, required this.onTap});
+  const ApplicationCard({super.key, required this.record, required this.onTap, this.pending = false});
 
   final ApplicationRecord record;
   final VoidCallback onTap;
+  final bool pending;
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +18,7 @@ class ApplicationCard extends StatelessWidget {
     final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Semantics(
       button: true,
-      label: '${job.title}, ${job.employerName}, ${record.status.label}',
+      label: [job.title, job.employerName, record.status.label, if (pending) pendingLabel].join(', '),
       child: ExcludeSemantics(
         child: Card(
           clipBehavior: Clip.antiAlias,
@@ -41,6 +44,7 @@ class ApplicationCard extends StatelessWidget {
                     'Poslato ${formatDateTime(record.application.appliedAt)}',
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
+                  if (pending) ...[const SizedBox(height: 6), const PendingLabel()],
                 ],
               ),
             ),
