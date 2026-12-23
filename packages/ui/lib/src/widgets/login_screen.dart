@@ -16,6 +16,7 @@ class LoginScreen extends StatelessWidget {
     required this.onSignedIn,
     required this.roleNotAllowedMessage,
     this.reason,
+    this.detail,
     this.appBar,
   });
 
@@ -24,6 +25,7 @@ class LoginScreen extends StatelessWidget {
   final void Function(User user) onSignedIn;
   final String roleNotAllowedMessage;
   final SignOutReason? reason;
+  final String? detail;
   final PreferredSizeWidget? appBar;
 
   @override
@@ -37,7 +39,12 @@ class LoginScreen extends StatelessWidget {
         child: Scaffold(
           appBar: appBar,
           body: SafeArea(
-            child: _LoginForm(title: title, reason: reason, roleNotAllowedMessage: roleNotAllowedMessage),
+            child: _LoginForm(
+              title: title,
+              reason: reason,
+              detail: detail,
+              roleNotAllowedMessage: roleNotAllowedMessage,
+            ),
           ),
         ),
       ),
@@ -46,11 +53,12 @@ class LoginScreen extends StatelessWidget {
 }
 
 class _LoginForm extends StatefulWidget {
-  const _LoginForm({required this.title, required this.roleNotAllowedMessage, this.reason});
+  const _LoginForm({required this.title, required this.roleNotAllowedMessage, this.reason, this.detail});
 
   final String title;
   final String roleNotAllowedMessage;
   final SignOutReason? reason;
+  final String? detail;
 
   @override
   State<_LoginForm> createState() => _LoginFormState();
@@ -109,6 +117,14 @@ class _LoginFormState extends State<_LoginForm> {
                       style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
                       textAlign: TextAlign.center,
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (widget.detail case final detail? when state is! LoginSubmitting) ...[
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
                 ],

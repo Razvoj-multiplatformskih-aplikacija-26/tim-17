@@ -53,6 +53,13 @@ class _JobDetail extends StatelessWidget {
         _ => const [],
       },
     );
+    final connected = context.select<MyApplicationsBloc, bool>(
+      (bloc) => switch (bloc.state) {
+        MyApplicationsReady(:final isConnected) => isConnected,
+        MyApplicationsFailure() => false,
+        MyApplicationsLoading() => true,
+      },
+    );
     final existing = studentId == null
         ? null
         : applicationFor(studentId, job.id, [for (final r in applications) r.application]);
@@ -100,6 +107,22 @@ class _JobDetail extends StatelessWidget {
           )
         else if (!job.isOpen)
           Center(child: Text('Oglas je zatvoren.', style: theme.textTheme.titleSmall))
+        else if (!connected)
+          Column(
+            children: [
+              const OutlinedButton(onPressed: null, child: Text('Prijavi se')),
+              const SizedBox(height: 8),
+              Text(
+                applyNeedsConnectionMessage,
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+              TextButton(
+                onPressed: () => context.read<MyApplicationsBloc>().add(const MyApplicationsRetried()),
+                child: const Text('Pokušaj ponovo'),
+              ),
+            ],
+          )
         else
           Center(
             child: GradientButton(

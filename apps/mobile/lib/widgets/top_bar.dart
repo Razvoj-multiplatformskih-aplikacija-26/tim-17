@@ -9,6 +9,29 @@ import '../theme_mode.dart';
 class JoblyTopBar extends StatelessWidget {
   const JoblyTopBar({super.key});
 
+  Future<void> _logOut(BuildContext context) async {
+    final session = context.read<SessionBloc>();
+    final waiting = switch (context.read<MyApplicationsBloc>().state) {
+      MyApplicationsLoaded(:final pending) => pending.length,
+      _ => 0,
+    };
+    if (waiting > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Odjaviti se?'),
+          content: Text(waitingChangesMessage(waiting)),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Odustani')),
+            TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Odjavi se')),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    session.add(const SessionLogOutRequested());
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
@@ -25,11 +48,7 @@ class JoblyTopBar extends StatelessWidget {
           onPressed: () => context.read<ThemeModeCubit>().toggle(brightness),
         ),
         if (context.read<AppDependencies>().fakeJobBoard != null) const _DemoMenu(),
-        IconButton(
-          tooltip: 'Odjavi se',
-          icon: const Icon(Icons.logout_rounded),
-          onPressed: () => context.read<SessionBloc>().add(const SessionLogOutRequested()),
-        ),
+        IconButton(tooltip: 'Odjavi se', icon: const Icon(Icons.logout_rounded), onPressed: () => _logOut(context)),
         const SizedBox(width: 8),
       ],
     );

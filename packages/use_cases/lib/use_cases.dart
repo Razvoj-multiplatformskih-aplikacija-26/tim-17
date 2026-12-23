@@ -1,3 +1,4 @@
+export 'src/add_shift_to_calendar.dart';
 export 'src/application_records.dart';
 export 'src/apply_for_job.dart';
 export 'src/change_application_status.dart';
@@ -9,6 +10,7 @@ export 'src/my_applications_feed.dart';
 export 'src/ports/application_repository.dart';
 export 'src/ports/applications_feed.dart';
 export 'src/ports/candidate_repository.dart';
+export 'src/ports/device_calendar.dart';
 export 'src/ports/job_posting_repository.dart';
 export 'src/ports/session_repository.dart';
 export 'src/ports/withdrawal_sender.dart';

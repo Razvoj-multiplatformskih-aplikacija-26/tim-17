@@ -1,9 +1,15 @@
 import 'package:api_client/api_client.dart';
 import 'package:domain/domain.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:use_cases/use_cases.dart';
 
 import 'data/fake_job_board.dart';
 import 'data/fake_sessions.dart';
+import 'data/local/local_database.dart';
+import 'data/local_first_applications.dart';
+import 'data/local_first_sessions.dart';
+import 'data/plugin_device_calendar.dart';
 import 'data/seed.dart';
 
 final class AppDependencies {
@@ -14,8 +20,11 @@ final class AppDependencies {
     required CandidateRepository candidates,
     required SessionRepository sessions,
     ApplicationsFeed? feed,
+    ApplicationRecords? records,
+    DeviceCalendar? calendar,
     this.fakeJobBoard,
-  }) : feed =
+  }) : addShiftToCalendar = AddShiftToCalendar(calendar: calendar ?? PluginDeviceCalendar()),
+       feed =
            feed ??
            OnlineApplicationsFeed(
              getMyApplications: GetMyApplications(
@@ -28,12 +37,12 @@ final class AppDependencies {
        applyForJob = ApplyForJob(
          jobs: jobs,
          applications: applications,
-         records: ApplicationRecords(jobs: jobs, candidates: candidates),
+         records: records ?? ApplicationRecords(jobs: jobs, candidates: candidates),
          clock: clock,
        ),
        withdrawApplication = WithdrawApplication(
          applications: applications,
-         records: ApplicationRecords(jobs: jobs, candidates: candidates),
+         records: records ?? ApplicationRecords(jobs: jobs, candidates: candidates),
        ),
        logIn = LogIn(sessions: sessions),
        restoreSession = RestoreSession(sessions: sessions),
@@ -44,15 +53,34 @@ final class AppDependencies {
     required Uri baseUri,
     required TokenStore tokens,
     Clock clock = const SystemClock(),
+    LocalDatabase? localDatabase,
   }) {
     final api = ApiClient(baseUri: baseUri, tokens: tokens);
     final board = HttpJobBoard(api);
-    return AppDependencies(
-      clock: clock,
+    final database =
+        localDatabase ??
+        LocalDatabase(
+          driftDatabase(
+            name: 'jobly',
+            native: const DriftNativeOptions(databaseDirectory: getApplicationSupportDirectory),
+          ),
+        );
+    final local = LocalFirstApplications(
+      database: database,
       jobs: board,
       applications: board,
       candidates: board,
-      sessions: HttpSessionRepository(api),
+      sender: board,
+      clock: clock,
+    );
+    return AppDependencies(
+      clock: clock,
+      jobs: local,
+      applications: local,
+      candidates: local,
+      sessions: LocalFirstSessions(remote: HttpSessionRepository(api), database: database),
+      feed: local,
+      records: local.records,
     );
   }
 
@@ -84,6 +112,7 @@ final class AppDependencies {
   late final RefreshMyApplications refreshMyApplications = RefreshMyApplications(feed: feed);
   late final AcknowledgeRejection acknowledgeRejection = AcknowledgeRejection(feed: feed);
   final WithdrawApplication withdrawApplication;
+  final AddShiftToCalendar addShiftToCalendar;
   final LogIn logIn;
   final RestoreSession restoreSession;
   final LogOut logOut;

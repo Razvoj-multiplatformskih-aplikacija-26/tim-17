@@ -48,7 +48,7 @@ flowchart LR
 
 ## Stanje projekta
 
-Urađena je kontrolna tačka KT2: mobilna aplikacija i backoffice rade nad serverom u Dartu, a server čuva podatke u PostgreSQL-u i pre svakog upisa proverava ista pravila iz domenskog paketa. Promena iz jednog klijenta vidi se u drugom posle osvežavanja.
+Urađena je kontrolna tačka KT3: mobilna aplikacija radi i bez mreže. Prijave studenta i oglasi čuvaju se u lokalnoj bazi (SQLite, drift), povlačenje prijave bez mreže ide u trajni red i šalje se samo kada se veza vrati, sa ključem operacije koji server pamti, a na prihvaćenoj prijavi sopstveni plugin upisuje smenu u kalendar telefona. Backoffice i server rade kao u KT2: backoffice samo uz mrežu, a server čuva podatke u PostgreSQL-u i pre svakog upisa proverava ista pravila iz domenskog paketa.
 
 ## Pokretanje
 
@@ -102,6 +102,10 @@ flutter run
 cd apps/backoffice
 flutter run -d windows    # ili -d chrome --web-port 8081
 ```
+
+Mobilna aplikacija se za prikaz plugina na platformi bez implementacije pokreće i na Windows-u: `flutter run -d windows` u `apps/mobile`.
+
+Generisani fajlovi (`apps/mobile/lib/data/local/local_database.g.dart` i izlaz Pigeon-a u `plugins/shift_calendar`) su u git-u, pa čist klon radi bez generisanja. Posle izmene tabela lokalne baze: `dart run build_runner build -d` u `apps/mobile`; posle izmene Pigeon definicije: `dart run pigeon --input pigeons/shift_calendar_api.dart` u `plugins/shift_calendar`.
 
 Za `-d windows` je potreban uključen Developer Mode u podešavanjima Windows-a (`start ms-settings:developers`), zbog dodataka sa nativnim kodom.
 
@@ -167,19 +171,20 @@ Mreža se prekida avionskim režimom ili isključivanjem Wi-Fi-ja na emulatoru, 
 | Paket | Sadržaj |
 | --- | --- |
 | `packages/domain` | model (oglas, prijava, korisnik), stanja i prelazi, pravila, ovlašćenja (`AccessPolicy`), filtriranje i sortiranje; čist Dart |
-| `packages/use_cases` | portovi (`JobPostingRepository`, `ApplicationRepository`, `CandidateRepository`, `SessionRepository`) i slučajevi korišćenja koji primenjuju pravila i ovlašćenja |
+| `packages/use_cases` | portovi (`JobPostingRepository`, `ApplicationRepository`, `CandidateRepository`, `SessionRepository`, `ApplicationsFeed`, `WithdrawalSender`, `DeviceCalendar`) i slučajevi korišćenja koji primenjuju pravila i ovlašćenja |
 | `packages/api_contract` | zahtevi, odgovori i greške na mreži (DTO, putanje, kodovi grešaka); ne uvozi domen, Flutter ni `dart:io` |
 | `packages/api_mapping` | prevod između ugovora i domena u oba smera, i za greške; koriste ga klijenti i server |
 | `packages/api_client` | zajednički HTTP klijent za obe aplikacije (`ApiClient`, `HttpJobBoard`, `HttpSessionRepository`); radi na VM-u i u pregledaču |
-| `packages/blocs` | `SessionBloc`, `LoginFormBloc`, `JobsBloc`, `MyApplicationsBloc` i `ApplicationsBoardBloc`; čist Dart |
+| `packages/blocs` | `SessionBloc`, `LoginFormBloc`, `JobsBloc`, `MyApplicationsBloc`, `ApplicationsBoardBloc` i `ShiftCalendarBloc`; čist Dart |
 | `packages/ui` | tema, font Inter, zajednički widgeti, ekran za prijavu i srpske poruke grešaka |
 | `packages/design_tokens` | boje, razmaci i tipografija |
+| `plugins/shift_calendar` | sopstveni plugin: Pigeon definicija, Kotlin za Android i Dart klasa „nije dostupno” za ostale platforme |
 
-Ekrani i Bloc-ovi ne znaju odakle stižu podaci: `dependencies.dart` u svakoj aplikaciji pravi implementacije portova nad serverom (`server`) ili lažne u memoriji (`fake`, za widget testove).
+Ekrani i Bloc-ovi ne znaju odakle stižu podaci: `dependencies.dart` u svakoj aplikaciji pravi implementacije portova nad serverom (`server`) ili lažne u memoriji (`fake`, za widget testove). U mobilnoj aplikaciji `server` stavlja lokalnu bazu ispred servera (`LocalFirstApplications`, `LocalFirstSessions`), a kalendar je adapter nad pluginom (`PluginDeviceCalendar`).
 
 ### Mobilna aplikacija
 
-Posle prijave studenta oglasi se filtriraju i sortiraju, otvaraju na posebnom ekranu (`/jobs/:id`), a prijava se šalje kroz formu sa motivacionim pismom (`/jobs/:id/apply`). U „Mojim prijavama” su sve prijave po stanjima, a na detalju prijave (`/applications/:id`) prijava se povlači uz potvrdu. Povlačenjem nadole lista se ponovo učitava sa servera. Odjava je u gornjoj traci.
+Posle prijave studenta oglasi se filtriraju i sortiraju, otvaraju na posebnom ekranu (`/jobs/:id`), a prijava se šalje kroz formu sa motivacionim pismom (`/jobs/:id/apply`). U „Mojim prijavama” su sve prijave po stanjima, a na detalju prijave (`/applications/:id`) prijava se povlači uz potvrdu, a prihvaćena se dodaje u kalendar. Oba ekrana čitaju iz lokalne baze i na vrhu imaju traku sa stanjem veze. Povlačenjem nadole, i na svakih 30 sekundi, lista se osvežava sa servera. Odjava je u gornjoj traci.
 
 ### Backoffice
 
@@ -285,7 +290,7 @@ Poruka uvek razlikuje „Nema veze sa serverom.” od „Server je odbio izmenu.
 
 ### Sopstveni plugin: smena u kalendaru
 
-Na prihvaćenoj prijavi dugme „Dodaj u kalendar” upisuje smenu (naziv posla, poslodavac, adresa, početak i kraj) u kalendar telefona. Plugin je poseban paket `plugins/shift_calendar`, član workspace-a:
+Na prihvaćenoj prijavi dugme „Dodaj u kalendar” upisuje smenu (naziv posla, poslodavac i grad, početak i kraj smene) u kalendar telefona. Plugin je poseban paket `plugins/shift_calendar`, član workspace-a:
 
 * veza Darta i nativnog koda je definisana na jednom mestu, Pigeon definicijom u `plugins/shift_calendar/pigeons`;
 * nativni kôd je u Kotlinu: otvara kalendar sa popunjenim događajem (`Intent.ACTION_INSERT` i `CalendarContract`), pa dozvola za kalendar nije potrebna;
@@ -304,4 +309,4 @@ dart format --output=none --set-exit-if-changed .
 flutter analyze
 ```
 
-U svakom paketu iz `packages` sa čistim Dartom pokreće se `dart test`, a u `packages/ui` i aplikacijama `flutter test`. Testovi servera (`apps/server`, `dart test`) traže pokrenutu bazu.
+U svakom paketu iz `packages` sa čistim Dartom pokreće se `dart test`, a u `packages/ui`, `plugins/shift_calendar` i aplikacijama `flutter test`. Testovi servera (`apps/server`, `dart test`) traže pokrenutu bazu.
