@@ -207,7 +207,7 @@ Tabela i kanban sa svim prijavama, bočni panel sa detaljem, pretraga i filteri 
 Bez mreže radi **mobilna aplikacija za studente**.
 
 * **Čiji posao staje.** Studentski poslovi se rade na terenu: u magacinima i hladnjačama, na festivalima i sajmovima, u dostavi i na promocijama po tržnim centrima. Tu signala često nema ili je slab, ceo radni dan (smena traje od 4 do 12 sati), a na festivalima i vikend poslovima i po nekoliko dana.
-* **Šta student tada mora da vidi.** Svoje prijave i njihova stanja, a za prihvaćene smene adresu, vreme početka, trajanje smene, poslodavca i satnicu. Bez toga ne zna gde i kada treba da bude.
+* **Šta student tada mora da vidi.** Svoje prijave i njihova stanja, a za prihvaćene smene grad, vreme početka, trajanje smene, poslodavca i satnicu. Bez toga ne zna gde i kada treba da bude.
 * **Šta student tada mora da uradi.** Da povuče prijavu kada ne može da dođe. Što ranije povlačenje stigne, ranije se oslobađa mesto za drugog studenta, zato se povlačenje beleži odmah i šalje čim se veza vrati.
 * **Koliko uređaja menja iste podatke.** Prijave jednog studenta menja njegov telefon (ponekad i drugi uređaj sa istim nalogom) i referenti zadruge iz backoffice-a. Sukob zato nastaje između studenta i referenta, ne između više studenata.
 * **Zašto nije izabran backoffice.** Referenti rade u kancelariji zadruge, uz stalnu vezu, a backoffice u pregledaču ionako radi samo uz mrežu. Najvažnija akcija referenta, prihvatanje kandidata, zauzima mesto na oglasu, a o poslednjem mestu odlučuje server: prihvatanje bez mreže bi samo odložilo odbijanje. Više referenata menja iste prijave, pa bi rad bez mreže tamo stvarao mnogo više sukoba nego kod studenta, koji menja samo svoje prijave.
@@ -267,7 +267,7 @@ Važi vreme kada je povlačenje stiglo na server. Vreme sa telefona se ne korist
 | ostali `4xx`, na primer `409 invalid-transition`, `403 not-allowed`, `404 not-found` (server je odbio) | operacija izlazi iz reda kao odbijena, sa razlogom; ne šalje se ponovo |
 | `401` (prijava je istekla) | red staje i čeka da se isti student ponovo prijavi; operacija ostaje u redu |
 
-Red šalje odmah posle upisa, pri pokretanju aplikacije, kada se veza vrati (prvo uspešno osvežavanje) i po tajmeru dok u njemu ima operacija. Prolazne greške ne zaustavljaju red trajno: staje tek kada server odgovori uspehom ili odbijanjem. Ponovno slanje istog povlačenja i posle 24 sata, kada server zaboravi ključ, ne pravi novi efekat, jer je povlačenje već povučene prijave ista namera (vidi ispod).
+Red šalje odmah posle upisa, pri pokretanju aplikacije, kada se veza vrati (posle svakog uspešnog osvežavanja) i po tajmeru iz tabele dok u njemu ima operacija. Neuspelo osvežavanje ne ubrzava red: sledeći pokušaj čeka zakazano vreme. Prolazne greške ne zaustavljaju red trajno: staje tek kada server odgovori uspehom ili odbijanjem. Ponovno slanje istog povlačenja i posle 24 sata, kada server zaboravi ključ, ne pravi novi efekat, jer je povlačenje već povučene prijave ista namera (vidi ispod).
 
 ### Pravilo sukoba i odbijanja
 

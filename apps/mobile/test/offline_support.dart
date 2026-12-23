@@ -27,6 +27,7 @@ final class FakeServer implements JobPostingRepository, ApplicationRepository, C
   final FakeJobBoard board;
   bool reachable = true;
   bool expired = false;
+  Future<void>? jobsHeldUntil;
   final sent = <String>[];
 
   late final _records = ApplicationRecords(jobs: board, candidates: board);
@@ -59,6 +60,7 @@ final class FakeServer implements JobPostingRepository, ApplicationRepository, C
   @override
   Future<List<JobPosting>> allJobs() async {
     _check();
+    await jobsHeldUntil;
     return board.allJobs();
   }
 

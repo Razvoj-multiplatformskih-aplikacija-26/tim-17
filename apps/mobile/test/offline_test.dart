@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:domain/domain.dart';
@@ -133,6 +134,52 @@ void main() {
     timers.fireLast();
     await local.send();
     expect(await serverStatus(pendingId), ApplicationStatus.withdrawn);
+  });
+
+  test('osvežavanje započeto pre slanja ne vraća povučenu prijavu na čekanje', () async {
+    await local.refresh(student);
+    final hold = Completer<void>();
+    server.jobsHeldUntil = hold.future;
+    final refreshing = local.refresh(student);
+    await pumpEventQueue();
+
+    await withdraw(local)(id: pendingId, by: student);
+    await local.send();
+    expect(await serverStatus(pendingId), ApplicationStatus.withdrawn);
+    hold.complete();
+    await refreshing;
+
+    final snapshot = await snapshotOf(local, student);
+    expect(statusIn(snapshot, pendingId), ApplicationStatus.withdrawn);
+    expect(snapshot.pending, isEmpty);
+  });
+
+  test('neuspelo osvežavanje ne šalje red pre zakazanog pokušaja', () async {
+    await local.refresh(student);
+    server.reachable = false;
+    await withdraw(local)(id: pendingId, by: student);
+    await local.send();
+    final attempts = server.sent.length;
+
+    await expectLater(local.refresh(student), throwsA(isA<RepositoryException>()));
+    await pumpEventQueue();
+
+    expect(server.sent, hasLength(attempts));
+  });
+
+  test('neuspelo osvežavanje posle pokretanja bez mreže zakazuje slanje', () async {
+    await local.refresh(student);
+    server.reachable = false;
+    await withdraw(local)(id: pendingId, by: student);
+    await local.send();
+
+    final restartedTimers = FakeTimers();
+    final restarted = localFirst(database, server, timers: restartedTimers);
+    addTearDown(restarted.close);
+    await expectLater(restarted.refresh(student), throwsA(isA<RepositoryException>()));
+    await pumpEventQueue();
+
+    expect(restartedTimers.delays, isNotEmpty);
   });
 
   test('istekla prijava zaustavlja red, a operacija ostaje', () async {

@@ -46,6 +46,7 @@ final class LocalFirstApplications
   var _sendAgain = false;
   Timer? _retry;
   var _closed = false;
+  var _settled = 0;
 
   late final ApplicationRecords records = ApplicationRecords(jobs: _StoredJobs(this), candidates: this);
 
@@ -84,22 +85,27 @@ final class LocalFirstApplications
 
   @override
   Future<void> refresh(User student) async {
-    final List<JobApplication> mine;
-    final List<JobPosting> postings;
     try {
-      mine = await applications.applicationsOf(student.id);
-      postings = await jobs.allJobs();
+      while (!await _refreshed(student)) {}
     } on RepositoryException {
-      unawaited(send());
+      if (_sending == null && !(_retry?.isActive ?? false)) unawaited(send());
       rethrow;
     }
+    await send();
+  }
+
+  Future<bool> _refreshed(User student) async {
+    final settled = _settled;
+    final mine = await applications.applicationsOf(student.id);
+    final postings = await jobs.allJobs();
     final visible = [
       for (final application in mine)
         if (AccessPolicy.canView(student, application)) application,
     ];
     final fresh = await ApplicationRecords(jobs: _ListedJobs(postings), candidates: candidates).of(visible);
-    await database.transaction(() async {
-      if (await _signedInId() != student.id.value) return;
+    return database.transaction(() async {
+      if (await _signedInId() != student.id.value) return true;
+      if (settled != _settled) return false;
       final waiting = await _waiting(student.id.value);
       await (database.delete(
         database.storedApplications,
@@ -114,8 +120,8 @@ final class LocalFirstApplications
       await database
           .into(database.refreshes)
           .insertOnConflictUpdate(RefreshesCompanion.insert(studentId: student.id.value, refreshedAt: clock.now()));
+      return true;
     });
-    await send();
   }
 
   @override
@@ -156,6 +162,7 @@ final class LocalFirstApplications
       appliedAt: appliedAt,
     );
     if (result case Success(value: final application)) {
+      _settled++;
       final job = await findJob(application.jobId);
       final candidate = (await candidatesWithIds({application.studentId})).firstOrNull;
       if (job != null && candidate != null) {
@@ -277,6 +284,7 @@ final class LocalFirstApplications
     _retry?.cancel();
     switch (answer) {
       case Success(value: final record):
+        _settled++;
         await database.transaction(() async {
           await (database.delete(database.outbox)..where((o) => o.id.equals(next.id))).go();
           if (!(await _waiting(student)).contains(id.value)) await _store(record);
@@ -298,6 +306,7 @@ final class LocalFirstApplications
   }
 
   Future<void> _reject(OutboxData change, ProblemDto problem) async {
+    _settled++;
     await (database.update(database.outbox)..where((o) => o.id.equals(change.id))).write(
       OutboxCompanion(problem: Value(jsonEncode(problem.toJson())), nextAttemptAt: const Value(null)),
     );
