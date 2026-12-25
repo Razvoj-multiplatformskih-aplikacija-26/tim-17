@@ -32,7 +32,7 @@ Informacioni sistem za omladinsku i studentsku zadrugu. Studenti preko mobilne a
 | --- | --- | --- | --- |
 | Mobilna aplikacija | studenti, i bez mreže | Flutter, SQLite (drift) | Android |
 | Backoffice | poslodavci, referenti | Flutter | Windows, veb |
-| Javni veb | svi posetioci | KT4 | pregledač |
+| Javni veb | svi posetioci | Jaspr, stranice pravi server | pregledač |
 | Server | ostali delovi sistema | KT2 | — |
 | Domenski paket | svi delovi sistema | Dart | sve |
 
@@ -89,7 +89,7 @@ Testovi servera traže pokrenutu bazu i rade nad posebnom bazom `jobly_test`: u 
 
 ### Aplikacije
 
-Aplikacije rade nad serverom i nalaze ga bez izmene koda: Android emulator na `10.0.2.2:8080`, desktop i pregledač na `localhost:8080`. Drugu adresu zadaje `--dart-define=SERVER_URL=http://<adresa>:8080`. Pregledač sme da zove server samo sa adrese iz `CORS_ORIGINS` u `.env`, zato se backoffice u pregledaču pokreće na portu 8081. Port 8084 je rezervisan za javni veb. Ko već ima `.env` od ranije, treba da mu `CORS_ORIGINS` izjednači sa vrednošću iz `.env.example`, pa da pokrene `docker compose up -d server`.
+Aplikacije rade nad serverom i nalaze ga bez izmene koda: Android emulator na `10.0.2.2:8080`, desktop i pregledač na `localhost:8080`. Drugu adresu zadaje `--dart-define=SERVER_URL=http://<adresa>:8080`. Pregledač sme da zove server samo sa adrese iz `CORS_ORIGINS` u `.env`, zato se backoffice u pregledaču pokreće na portu 8081. Javni veb radi na portu 8084. Ko već ima `.env` od ranije, treba da mu `CORS_ORIGINS` izjednači sa vrednošću iz `.env.example`, pa da pokrene `docker compose up -d server`.
 
 Svaka aplikacija u svom terminalu, iz korena repozitorijuma:
 
@@ -108,6 +108,30 @@ Mobilna aplikacija se za prikaz plugina na platformi bez implementacije pokreće
 Generisani fajlovi (`apps/mobile/lib/data/local/local_database.g.dart` i izlaz Pigeon-a u `plugins/shift_calendar`) su u git-u, pa čist klon radi bez generisanja. Posle izmene tabela lokalne baze: `dart run build_runner build -d` u `apps/mobile`; posle izmene Pigeon definicije: `dart run pigeon --input pigeons/shift_calendar_api.dart` u `plugins/shift_calendar`.
 
 Za `-d windows` je potreban uključen Developer Mode u podešavanjima Windows-a (`start ms-settings:developers`), zbog dodataka sa nativnim kodom.
+
+### Javni veb
+
+Javni veb je Jaspr aplikacija u `apps/public_web`. Stranice pravi njen server pri svakom zahtevu (`mode: server`), pa je ceo tekst u HTML-u i bez JavaScript-a. Jaspr alat se instalira jednom:
+
+```sh
+dart pub global activate jaspr_cli 0.23.5
+```
+
+Build i pokretanje na Windows-u, iz `apps/public_web`:
+
+```powershell
+dart pub global run jaspr_cli:jaspr build
+```
+
+```powershell
+$env:PORT=8084; .\build\jaspr\app.exe
+```
+
+Na macOS-u i Linux-u: `PORT=8084 ./build/jaspr/app`. Stranice su na http://localhost:8084. Bez `PORT` server uzima 8080, a to je port API servera. Za razvoj: `dart pub global run jaspr_cli:jaspr serve`, takođe na portu 8084.
+
+Nepostojeća adresa daje stranicu „Stranica nije pronađena” sa statusom 404 i linkom ka `/poslovi`. Boje, razmaci i tipografija su CSS promenljive napravljene iz `packages/design_tokens`, a svetlu ili tamnu šemu bira podešavanje sistema.
+
+Fajl `lib/main.server.options.dart` je generisan i nalazi se u git-u; osvežava ga `jaspr build` ili `jaspr serve`.
 
 ### Demo nalozi
 
@@ -324,4 +348,4 @@ dart format --output=none --set-exit-if-changed .
 flutter analyze
 ```
 
-U svakom paketu iz `packages` sa čistim Dartom pokreće se `dart test`, a u `packages/ui`, `plugins/shift_calendar` i aplikacijama `flutter test`. Testovi servera (`apps/server`, `dart test`) traže pokrenutu bazu.
+U svakom paketu iz `packages` sa čistim Dartom i u `apps/public_web` pokreće se `dart test`, a u `packages/ui`, `plugins/shift_calendar` i aplikacijama `flutter test`. Testovi servera (`apps/server`, `dart test`) traže pokrenutu bazu.
