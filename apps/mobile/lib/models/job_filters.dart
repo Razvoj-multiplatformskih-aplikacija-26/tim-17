@@ -18,15 +18,7 @@ const serbianCities = [
   'Smederevo',
 ];
 
-extension WorkShiftLabel on WorkShift {
-  String get label => switch (this) {
-    WorkShift.morning => 'Prva smena',
-    WorkShift.afternoon => 'Druga smena',
-    WorkShift.night => 'Noćna smena',
-    WorkShift.weekend => 'Vikend',
-    WorkShift.flexible => 'Fleksibilno',
-  };
-
+extension WorkShiftIcon on WorkShift {
   IconData get icon => switch (this) {
     WorkShift.morning => Icons.wb_sunny_outlined,
     WorkShift.afternoon => Icons.wb_twilight_rounded,
@@ -36,13 +28,7 @@ extension WorkShiftLabel on WorkShift {
   };
 }
 
-extension PayTypeLabel on PayType {
-  String get label => switch (this) {
-    PayType.daily => 'Dnevnica',
-    PayType.hourly => 'Po satu',
-    PayType.perTask => 'Po zadatku',
-  };
-
+extension PayTypeIcon on PayType {
   IconData get icon => switch (this) {
     PayType.daily => Icons.payments_outlined,
     PayType.hourly => Icons.timer_outlined,
@@ -50,18 +36,7 @@ extension PayTypeLabel on PayType {
   };
 }
 
-extension JobCategoryLabel on JobCategory {
-  String get label => switch (this) {
-    JobCategory.hospitality => 'Ugostiteljstvo',
-    JobCategory.retail => 'Prodaja',
-    JobCategory.warehouse => 'Magacin',
-    JobCategory.promotion => 'Promocije',
-    JobCategory.office => 'Administracija',
-    JobCategory.delivery => 'Dostava',
-    JobCategory.events => 'Događaji',
-    JobCategory.it => 'IT',
-  };
-
+extension JobCategoryIcon on JobCategory {
   IconData get icon => switch (this) {
     JobCategory.hospitality => Icons.local_cafe_outlined,
     JobCategory.retail => Icons.storefront_outlined,
@@ -74,17 +49,7 @@ extension JobCategoryLabel on JobCategory {
   };
 }
 
-extension JobSortLabel on JobSort {
-  String get label => switch (this) {
-    JobSort.newest => 'Najnovije',
-    JobSort.payHighest => 'Najveća satnica',
-    JobSort.payLowest => 'Najmanja satnica',
-    JobSort.dailyHighest => 'Najveća dnevnica',
-    JobSort.hoursShortest => 'Najkraće radno vreme',
-    JobSort.hoursLongest => 'Najduže radno vreme',
-    JobSort.startSoonest => 'Najskoriji početak',
-  };
-
+extension JobSortIcon on JobSort {
   IconData get icon => switch (this) {
     JobSort.newest => Icons.fiber_new_outlined,
     JobSort.payHighest => Icons.trending_up_rounded,

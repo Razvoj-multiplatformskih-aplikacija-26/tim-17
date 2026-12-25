@@ -18,6 +18,8 @@ dependencies:
     sdk: flutter
   flutter_bloc: 9.1.1
   intl: 0.20.3
+  texts:
+    path: ../texts
   use_cases:
     path: ../use_cases
 

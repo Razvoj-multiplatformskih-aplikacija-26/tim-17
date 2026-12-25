@@ -9,7 +9,12 @@ part 'jobs_event.dart';
 part 'jobs_state.dart';
 
 class JobsBloc extends Bloc<JobsEvent, JobsState> {
-  JobsBloc({required this.getJobs, required this.applyForJob, this._student}) : super(const JobsLoading()) {
+  JobsBloc({required GetJobs getJobs, required ApplyForJob applyForJob, User? student})
+    : this._(getJobs: getJobs, applyForJob: applyForJob, student: student);
+
+  JobsBloc.forVisitors({required GetJobs getJobs}) : this._(getJobs: getJobs);
+
+  JobsBloc._({required this.getJobs, this.applyForJob, this._student}) : super(const JobsLoading()) {
     on<JobsStudentChanged>((event, emit) async {
       _student = event.student;
       emit(JobsLoading(filters: state.filters));
@@ -52,14 +57,16 @@ class JobsBloc extends Bloc<JobsEvent, JobsState> {
   }
 
   final GetJobs getJobs;
-  final ApplyForJob applyForJob;
+  final ApplyForJob? applyForJob;
   User? _student;
 
   User? get student => _student;
 
+  bool get _isForVisitors => applyForJob == null;
+
   Future<void> _load(Emitter<JobsState> emit) async {
     final student = _student;
-    if (student == null) return;
+    if (student == null && !_isForVisitors) return;
     try {
       final jobs = await getJobs();
       if (student != _student) return;
@@ -77,7 +84,8 @@ class JobsBloc extends Bloc<JobsEvent, JobsState> {
   Future<void> _onApplyRequested(ApplyRequested event, Emitter<JobsState> emit) async {
     final current = state;
     final student = _student;
-    if (current is! JobsReady || current.applyingJobId != null || student == null) return;
+    final applyForJob = this.applyForJob;
+    if (current is! JobsReady || current.applyingJobId != null || student == null || applyForJob == null) return;
     emit(_ready(current.jobs, current.filters, applyingJobId: event.jobId));
     final Result<ApplicationRecord> result;
     try {

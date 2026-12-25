@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:texts/texts.dart';
 
 import '../jobly_colors.dart';
-import '../text/serbian.dart';
 
 class InitialsAvatar extends StatelessWidget {
   const InitialsAvatar({super.key, required this.name, this.size = 40});

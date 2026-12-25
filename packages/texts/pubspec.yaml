@@ -1,0 +1,17 @@
+name: texts
+description: Jobly srpski tekstovi, oblici množine i format datuma i satnice, zajednički za Flutter klijente i javni veb.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+resolution: workspace
+
+dependencies:
+  domain:
+    path: ../domain
+  use_cases:
+    path: ../use_cases
+
+dev_dependencies:
+  test: 1.31.1

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:texts/texts.dart';
 
 import '../jobly_colors.dart';
-import '../text/failures.dart';
 import 'gradient_button.dart';
 import 'jobly_wordmark.dart';
 

@@ -353,13 +353,35 @@ void main() {
     );
     final expired = sessions.issueToken(student, expiresIn: const Duration(seconds: -10));
 
-    final stale = await http.get(base.replace(path: ApiPaths.jobs), headers: as(expired));
-    final missing = await http.get(base.replace(path: ApiPaths.jobs));
+    final stale = await http.get(base.replace(path: ApiPaths.myApplications), headers: as(expired));
+    final missing = await http.get(base.replace(path: ApiPaths.myApplications));
 
     expect(stale.statusCode, 401);
     expect(codeOf(stale), ErrorCodes.sessionExpired);
     expect(missing.statusCode, 401);
     expect(codeOf(missing), ErrorCodes.signInRequired);
+  });
+
+  test('oglasi su javni: posetilac bez naloga vidi listu i jedan oglas, a nepostojeći daje 404', () async {
+    final list = await http.get(base.replace(path: ApiPaths.jobs));
+    final jobs = [
+      for (final item in jsonDecode(list.body) as List<Object?>) JobPostingDto.fromJson(item! as Map<String, Object?>),
+    ];
+    final one = await http.get(base.replace(path: ApiPaths.job(jobs.first.id)));
+    final missing = await http.get(base.replace(path: ApiPaths.job('ne-postoji')));
+
+    expect(list.statusCode, 200);
+    expect(jobs.length, greaterThanOrEqualTo(10));
+    expect(one.statusCode, 200);
+    expect(JobPostingDto.fromJson(bodyOf(one)).title, jobs.first.title);
+    expect([missing.statusCode, codeOf(missing)], [404, ErrorCodes.notFound]);
+  });
+
+  test('bez naloga su javni samo oglasi: prijave i kandidati traže prijavu', () async {
+    for (final path in [ApiPaths.applications, ApiPaths.myApplications, ApiPaths.application('app-1')]) {
+      final answer = await http.get(base.replace(path: path));
+      expect([answer.statusCode, codeOf(answer)], [401, ErrorCodes.signInRequired], reason: path);
+    }
   });
 
   test('početni podaci poštuju pravila i imaju sva stanja', () async {

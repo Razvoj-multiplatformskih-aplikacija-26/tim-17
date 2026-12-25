@@ -89,7 +89,7 @@ Testovi servera traže pokrenutu bazu i rade nad posebnom bazom `jobly_test`: u 
 
 ### Aplikacije
 
-Aplikacije rade nad serverom i nalaze ga bez izmene koda: Android emulator na `10.0.2.2:8080`, desktop i pregledač na `localhost:8080`. Drugu adresu zadaje `--dart-define=SERVER_URL=http://<adresa>:8080`. Pregledač sme da zove server samo sa adrese iz `CORS_ORIGINS` u `.env`, zato se backoffice u pregledaču pokreće na portu 8081.
+Aplikacije rade nad serverom i nalaze ga bez izmene koda: Android emulator na `10.0.2.2:8080`, desktop i pregledač na `localhost:8080`. Drugu adresu zadaje `--dart-define=SERVER_URL=http://<adresa>:8080`. Pregledač sme da zove server samo sa adrese iz `CORS_ORIGINS` u `.env`, zato se backoffice u pregledaču pokreće na portu 8081. Port 8084 je rezervisan za javni veb. Ko već ima `.env` od ranije, treba da mu `CORS_ORIGINS` izjednači sa vrednošću iz `.env.example`, pa da pokrene `docker compose up -d server`.
 
 Svaka aplikacija u svom terminalu, iz korena repozitorijuma:
 
@@ -126,6 +126,20 @@ Lozinka za sve naloge je vrednost `DEMO_PASSWORD` iz `.env` (u `.env.example` je
 Prijava ostaje posle ponovnog pokretanja i osvežavanja stranice, ističe posle `SESSION_TTL_MINUTES` minuta i briše se odjavom. Kada istekne, aplikacija kaže „Prijava je istekla. Prijavite se ponovo.” i vraća na prijavu. Mobilna aplikacija čuva token u Android Keystore-u, a backoffice na Windows-u u Credential Manager-u (`flutter_secure_storage`, iza porta `TokenStore`). Backoffice u pregledaču ne čuva token: server mu postavlja httpOnly kolačić. Lozinka se na uređaju ne čuva.
 
 Za proveru isteka: `SESSION_TTL_MINUTES=1` u `.env`, pa `docker compose up -d server`.
+
+### Javni oglasi
+
+Lista oglasa i jedan oglas čitaju se bez prijave, jer ih prikazuje i javni veb. Sve ostalo (prijave, kandidati, promene stanja) i dalje traži prijavu.
+
+```powershell
+curl.exe -s localhost:8080/api/v1/jobs/job-1
+```
+
+```powershell
+curl.exe -s localhost:8080/api/v1/applications
+```
+
+Prvi poziv vraća oglas, a drugi `401` sa kodom `sign-in-required`. Oglas koji ne postoji daje `404` sa kodom `not-found`.
 
 ### Poziv mimo aplikacije
 
@@ -175,8 +189,9 @@ Mreža se prekida avionskim režimom ili isključivanjem Wi-Fi-ja na emulatoru, 
 | `packages/api_contract` | zahtevi, odgovori i greške na mreži (DTO, putanje, kodovi grešaka); ne uvozi domen, Flutter ni `dart:io` |
 | `packages/api_mapping` | prevod između ugovora i domena u oba smera, i za greške; koriste ga klijenti i server |
 | `packages/api_client` | zajednički HTTP klijent za obe aplikacije (`ApiClient`, `HttpJobBoard`, `HttpSessionRepository`); radi na VM-u i u pregledaču |
-| `packages/blocs` | `SessionBloc`, `LoginFormBloc`, `JobsBloc`, `MyApplicationsBloc`, `ApplicationsBoardBloc` i `ShiftCalendarBloc`; čist Dart |
-| `packages/ui` | tema, font Inter, zajednički widgeti, ekran za prijavu i srpske poruke grešaka |
+| `packages/blocs` | `SessionBloc`, `LoginFormBloc`, `JobsBloc`, `MyApplicationsBloc`, `ApplicationsBoardBloc` i `ShiftCalendarBloc`; `JobsBloc.forVisitors` učitava i filtrira oglase bez naloga; čist Dart |
+| `packages/texts` | srpski tekstovi: poruke grešaka, natpisi za stanja i oglase, oblici množine, format datuma i satnice; čist Dart, pa ga koriste i Flutter aplikacije (kroz `packages/ui`) i javni veb |
+| `packages/ui` | tema, font Inter, zajednički widgeti i ekran za prijavu |
 | `packages/design_tokens` | boje, razmaci i tipografija |
 | `plugins/shift_calendar` | sopstveni plugin: Pigeon definicija, Kotlin za Android i Dart klasa „nije dostupno” za ostale platforme |
 
@@ -194,10 +209,10 @@ Tabela i kanban sa svim prijavama, bočni panel sa detaljem, pretraga i filteri 
 
 * **Pravilo koje zavisi od drugih korisnika:** ograničen broj mesta na oglasu (`remainingSlots`). Konačno ga čuva server: prihvatanje radi u transakciji koja zaključava red oglasa (`SELECT ... FOR UPDATE`), pa od dva istovremena prihvatanja poslednjeg mesta prolazi samo jedno. Pravilo „jedna prijava po oglasu, osim povučenih” dodatno čuva delimični jedinstveni indeks u bazi.
 * **Zakasneli klijent:** dobija grešku `no-slots-left` (ili `invalid-transition` ako je prijavu u međuvremenu promenio neko drugi), vidi istu poruku kao kada pravilo proveri sam klijent i ponovo učitava podatke.
-* **Vidljivost:** student vidi oglase i samo svoje prijave, osoblje vidi sve prijave sa podacima kandidata.
+* **Vidljivost:** oglase vide svi, i bez naloga; student vidi samo svoje prijave, osoblje vidi sve prijave sa podacima kandidata.
 * **Na mreži:** satnica je ceo broj dinara, vreme je trenutak u ISO 8601 (UTC), stanja su engleske reči (`pending`, `accepted`...).
 * **Tuđa promena:** klijent je vidi posle osvežavanja (povlačenje nadole u mobilnoj, R ili dugme „Osveži” u backoffice-u).
-* **Pregledač:** CORS dozvoljava samo adresu backoffice-a, a sesija u pregledaču ide kroz httpOnly kolačić umesto tokena u skladištu.
+* **Pregledač:** CORS dozvoljava samo adrese iz `CORS_ORIGINS` (backoffice i javni veb), a sesija u pregledaču ide kroz httpOnly kolačić umesto tokena u skladištu.
 * **Spoljni servis:** obaveštenja kandidatima šalje samo server, iza porta `NotificationSender`; za KT2 je implementacija koja samo ispisuje u log.
 
 ## Rad bez mreže (KT3)

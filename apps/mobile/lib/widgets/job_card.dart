@@ -33,7 +33,7 @@ class JobCard extends StatelessWidget {
                       Expanded(child: Text(job.title, style: theme.textTheme.titleMedium)),
                       const SizedBox(width: 12),
                       Text(
-                        '${job.hourlyRate} RSD/h',
+                        hourlyPayLabel(job.hourlyRate),
                         style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
                       ),
                     ],

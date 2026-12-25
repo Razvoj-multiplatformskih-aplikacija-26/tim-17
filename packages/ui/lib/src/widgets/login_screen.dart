@@ -2,9 +2,9 @@ import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:texts/texts.dart';
 import 'package:use_cases/use_cases.dart' show LogIn;
 
-import '../text/failures.dart';
 import 'gradient_button.dart';
 import 'jobly_wordmark.dart';
 

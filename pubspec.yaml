@@ -11,6 +11,7 @@ workspace:
   - packages/domain
   - packages/use_cases
   - packages/blocs
+  - packages/texts
   - packages/ui
   - packages/design_tokens
   - packages/api_contract

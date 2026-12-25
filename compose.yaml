@@ -35,7 +35,7 @@ services:
       dockerfile: apps/server/Dockerfile
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-jobly}:${POSTGRES_PASSWORD:?Copy .env.example to .env first}@db:5432/${POSTGRES_DB:-jobly}?sslmode=disable
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081,http://localhost:8084}
       SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?Copy .env.example to .env first}

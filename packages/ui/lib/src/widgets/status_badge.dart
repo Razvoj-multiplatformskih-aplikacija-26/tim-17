@@ -1,24 +1,9 @@
 import 'package:design_tokens/design_tokens.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
+import 'package:texts/texts.dart';
 
-extension ApplicationStatusLabel on ApplicationStatus {
-  String get label => switch (this) {
-    ApplicationStatus.pending => 'Na čekanju',
-    ApplicationStatus.accepted => 'Prihvaćena',
-    ApplicationStatus.rejected => 'Odbijena',
-    ApplicationStatus.completed => 'Završena',
-    ApplicationStatus.withdrawn => 'Povučena',
-  };
-
-  String get groupLabel => switch (this) {
-    ApplicationStatus.pending => 'Na čekanju',
-    ApplicationStatus.accepted => 'Prihvaćene',
-    ApplicationStatus.rejected => 'Odbijene',
-    ApplicationStatus.completed => 'Završene',
-    ApplicationStatus.withdrawn => 'Povučene',
-  };
-
+extension ApplicationStatusLook on ApplicationStatus {
   IconData get icon => switch (this) {
     ApplicationStatus.pending => Icons.schedule_rounded,
     ApplicationStatus.accepted => Icons.check_circle_outline_rounded,

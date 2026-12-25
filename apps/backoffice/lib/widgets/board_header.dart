@@ -55,8 +55,7 @@ class BoardHeader extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          '$total ${pluralize(total, one: 'prijava', few: 'prijave', many: 'prijava')} · '
-          '$postings ${pluralize(postings, one: 'oglas', few: 'oglasa', many: 'oglasa')}',
+          '$total ${pluralize(total, one: 'prijava', few: 'prijave', many: 'prijava')} · ${jobsCountLabel(postings)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),

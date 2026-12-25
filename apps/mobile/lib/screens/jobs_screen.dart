@@ -264,7 +264,7 @@ class _ResultsRow extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              '$count ${pluralize(count, one: 'oglas', few: 'oglasa', many: 'oglasa')}',
+              jobsCountLabel(count),
               style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
@@ -324,7 +324,7 @@ class _ActiveFilters extends StatelessWidget {
             ),
           if (filters.minHourlyPay > 0)
             RemovableTag(
-              label: 'od ${filters.minHourlyPay} RSD/h',
+              label: 'od ${hourlyPayLabel(filters.minHourlyPay)}',
               onRemove: () => onChanged(filters.copyWith(minHourlyPay: 0)),
             ),
           TextButton(onPressed: onClearAll, child: const Text('Obriši sve')),

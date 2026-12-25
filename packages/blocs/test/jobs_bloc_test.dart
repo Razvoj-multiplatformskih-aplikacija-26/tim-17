@@ -171,4 +171,27 @@ void main() {
     expect((bloc.state as JobsReady).find(const JobPostingId('j1'))?.status, JobStatus.closed);
     await bloc.close();
   });
+
+  test('posetilac bez naloga vidi i filtrira oglase, ali ne može da se prijavi', () async {
+    final jobs = seeded();
+    final bloc = JobsBloc.forVisitors(getJobs: GetJobs(jobs: jobs));
+    await loaded(bloc);
+    bloc.add(const JobFiltersChanged(JobFilters(cities: {'Niš'})));
+    final filtered = await bloc.stream.firstWhere((s) => s is JobsLoaded) as JobsLoaded;
+    expect(ids(filtered), ['j2']);
+    bloc.add(ApplyRequested(const JobPostingId('j2'), letter()));
+    await bloc.close();
+    expect(jobs.applications, hasLength(1));
+    expect((bloc.state as JobsReady).notice, isNull);
+  });
+
+  test('posetilac kome server ne odgovara vidi grešku, a ponovni pokušaj učitava oglase', () async {
+    final bloc = JobsBloc.forVisitors(getJobs: GetJobs(jobs: seeded()..failingRequests = 1))
+      ..add(const JobsRequested());
+    final failed = await bloc.stream.firstWhere((s) => s is! JobsLoading);
+    expect(failed, isA<JobsFailure>().having((s) => s.cause, 'cause', isA<RepositoryException>()));
+    bloc.add(const JobsRetried());
+    expect(await bloc.stream.firstWhere((s) => s is! JobsLoading), isA<JobsLoaded>());
+    await bloc.close();
+  });
 }

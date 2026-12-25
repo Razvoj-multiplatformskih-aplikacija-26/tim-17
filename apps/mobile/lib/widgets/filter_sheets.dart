@@ -187,7 +187,7 @@ class _AllFiltersSheetState extends State<_AllFiltersSheet> {
                 _Section(
                   title: 'Minimalna satnica',
                   trailing: Text(
-                    minPay == 0 ? 'Bilo koja' : 'od $minPay RSD/h',
+                    minPay == 0 ? 'Bilo koja' : 'od ${hourlyPayLabel(minPay)}',
                     style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
                   ),
                   child: Slider(
